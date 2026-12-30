@@ -2,7 +2,7 @@ import { RichEditor } from "./rich-editor";
 import { validRich } from "../../../../back/src/models/rich";
 import { isVideo } from "../media";
 import { PaymentList } from "./payment-list";
-import { guestCounts } from "../../../../back/src/models/pricing";
+import { capacityFor, guestCounts, type Mode } from "../../../../back/src/models/pricing";
 import { ChangeDetectorRef, inject } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import { Component, Input, HostListener, signal } from "@angular/core";
@@ -181,6 +181,7 @@ export class AdminPage {
     "Pagos",
     "Listado de pagos",
     "Condiciones de cancelación",
+    "Capacidad de huéspedes",
   ];
   tab = 0;
   busy = signal(false);
@@ -395,9 +396,9 @@ export class AdminPage {
   rentalTypes = [
     { key: "day", label: "Alquiler de la casa entera", unit: "día" },
     { key: "hour", label: "Alquiler por horas", unit: "hora" },
-  ];
-  get counts() {
-    return guestCounts(this.draft.capacity);
+  ] as const;
+  counts(mode: Mode) {
+    return guestCounts(capacityFor(this.draft, mode));
   }
   addRate() {
     this.draft.rates.push({
@@ -411,6 +412,11 @@ export class AdminPage {
   }
   async save() {
     const d = this.draft;
+    if (this.rentalTypes.some(type => !this.counts(type.key).length)) {
+      this.select(10);
+      this.error.set("Indica una capacidad de entre 1 y 100 huéspedes en cada modalidad, sin decimales.");
+      return;
+    }
     const sections = [[d.subtitle], d.stays.flatMap((r: any) => [r.description, r.detail]),
       d.rooms.map((r: any) => r.description), d.places.flatMap((r: any) => [r.description, r.detail])];
     const invalid = sections.findIndex(fields => fields.some((v: string) => !validRich(v)));
@@ -468,16 +474,18 @@ export class AdminPage {
     for (const rate of this.draft.rates) {
       for (const type of this.rentalTypes) {
         if (!this.draft.rentals[type.key]) continue;
-        const missing = this.counts.findIndex(
+        const counts = this.counts(type.key);
+        const missing = counts.findIndex(
           (_, i) =>
             !(rate[type.key].weekday[i] > 0 && rate[type.key].weekend[i] > 0),
         );
         if (missing >= 0) {
+          this.select(4);
           this.error.set(
             "Completa los precios de " +
               type.label.toLowerCase() +
               " para " +
-              this.counts[missing] +
+              counts[missing] +
               " huéspedes en " +
               (rate.name || "la nueva temporada") +
               ".",

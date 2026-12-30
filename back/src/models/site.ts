@@ -1,5 +1,6 @@
 import { validRich } from "./rich.js";
-import { calculate, guestCounts, includes, type Pricing } from "./pricing.js";
+import { durationsFor } from "./hourly.js";
+import { calculate, capacityFor, guestCounts, includes, type Pricing } from "./pricing.js";
 const legacy = {
   name: "Casa Sierra",
   location: "Nueva Sierra, Albalate de Zorita",
@@ -110,6 +111,7 @@ export type Site = Omit<
   typeof legacy,
   "cover" | "rates" | "rooms" | "places"
 > & {
+  hourCapacity: number;
   cancellationMessage: string;
   cancellationPolicy: string;
   instructions: { days: number; bizum: string; iban: string; notes: string };
@@ -133,12 +135,14 @@ const dates = monthEnds.flatMap((n, m) =>
 );
 export function normalize(raw: any): Site {
   const { cover, rooms, places, rates, ...rest } = raw;
+  const hourCapacity = raw.hourCapacity ?? raw.capacity;
   const entry = ({ image, ...item }: any) => ({
     ...item,
     images: item.images ?? [image],
   });
   return {
     ...rest,
+    hourCapacity,
     cancellationMessage: raw.cancellationMessage ?? "Con cancelación gratuita",
     cancellationPolicy:
       raw.cancellationPolicy ??
@@ -173,9 +177,9 @@ export function normalize(raw: any): Site {
       if (r.day?.weekday) return r;
       const monthly = !r.days && r.daily === undefined;
       const daily = r.days?.[0] ?? r.daily ?? r.weekend / 2;
-      const prices = (weekday: number, weekend: number) => ({
-        weekday: guestCounts(raw.capacity).map(() => weekday),
-        weekend: guestCounts(raw.capacity).map(() => weekend),
+      const prices = (weekday: number, weekend: number, capacity = raw.capacity) => ({
+        weekday: guestCounts(capacity).map(() => weekday),
+        weekend: guestCounts(capacity).map(() => weekend),
       });
       return {
         name: r.name,
@@ -185,7 +189,7 @@ export function normalize(raw: any): Site {
           daily,
           r.weekend ? Math.round(r.weekend * 50) / 100 : daily,
         ),
-        hour: prices(r.hour, r.specialHour ?? r.hour),
+        hour: prices(r.hour, r.specialHour ?? r.hour, hourCapacity),
         discounts: [],
       };
     }),
@@ -214,9 +218,7 @@ export function valid(s: Site) {
     Array.isArray(s.holidays) &&
     s.holidays.every(goodDate) &&
     imgs(s.covers) &&
-    Number.isInteger(s.capacity) &&
-    s.capacity >= 1 &&
-    s.capacity <= 100 &&
+    [s.capacity, s.hourCapacity].every(n => Number.isInteger(n) && n >= 1 && n <= 100) &&
     (s.email === "" ||
       (str(s.email) && /^[^\s@?]+@[^\s@?]+\.\w+$/.test(s.email))) &&
     (s.phone === "" || (str(s.phone) && /^\+?\d{9,15}$/.test(s.phone))) &&
@@ -278,7 +280,7 @@ export function valid(s: Site) {
               Array.isArray(values) &&
               values.length <= 100 &&
               (!s.rentals[mode] ||
-                guestCounts(s.capacity).every((_, i) => price(values[i])))
+                guestCounts(capacityFor(s, mode)).every((_, i) => price(values[i])))
             );
           }),
         ) &&
@@ -324,11 +326,10 @@ export function quote(
     !Number.isInteger(guests) ||
     (mode !== "day" && mode !== "hour") ||
     !s.rentals[mode] ||
-    guests < Math.min(2, s.capacity) ||
-    guests > s.capacity
+    guests < Math.min(2, capacityFor(s, mode)) ||
+    guests > capacityFor(s, mode)
   )
     return;
-  const weekday = new Date(day).getUTCDay();
   let end = day,
     start = 0,
     length = 0;
@@ -340,14 +341,7 @@ export function quote(
       if (length > 366 * 24) return;
       break;
     case "hour":
-      if (
-        !Number.isInteger(hour) ||
-        !Number.isInteger(duration) ||
-        hour < 9 ||
-        duration < 1 ||
-        hour + duration > (weekday === 0 ? 21 : 22)
-      )
-        return;
+      if (!durationsFor(hour).includes(duration)) return;
       start = hour;
       length = duration;
       break;

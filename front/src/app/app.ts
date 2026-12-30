@@ -1,7 +1,9 @@
 import { RichTextPipe } from "./core/rich-text";
+import { durationsFor, entryHours, minimumHours, opening } from "../../../back/src/models/hourly";
 import { isVideo } from "./media";
 import {
   calculate,
+  capacityFor,
   guestCounts,
   type Mode,
 } from "../../../back/src/models/pricing";
@@ -122,10 +124,10 @@ export class App {
   mode: Mode = "day";
   end = "";
   photo = 0;
-  hour = 9;
-  duration = 1;
+  hour = opening;
+  duration = minimumHours;
   guests = 2;
-  hours = Array.from({ length: 13 }, (_, i) => 9 + i);
+  hours = entryHours;
   get photos() {
     return this.s.covers;
   }
@@ -134,7 +136,31 @@ export class App {
   }
   map: any;
   get people() {
-    return guestCounts(this.s.capacity);
+    return guestCounts(capacityFor(this.s, this.mode));
+  }
+  get priceGroups() {
+    const groups = [
+      ...(this.s.rentals.day ? guestCounts(this.s.capacity) : []),
+      ...(this.s.rentals.hour ? guestCounts(this.s.hourCapacity) : []),
+    ];
+    return [...new Set(groups)].sort((a, b) => a - b);
+  }
+  fits(mode: Mode) {
+    const limit = capacityFor(this.s, mode);
+    return this.s.rentals[mode] && this.guests >= Math.min(2, limit) && this.guests <= limit;
+  }
+  selectGroup(guests: number) {
+    this.guests = guests;
+    if (!this.fits(this.mode)) this.changeMode(this.mode === "day" ? "hour" : "day");
+  }
+  changeMode(mode: Mode) {
+    this.mode = mode;
+    this.day = this.end = this.error = "";
+    this.adjustGuests();
+  }
+  private adjustGuests() {
+    const limit = capacityFor(this.s, this.mode);
+    this.guests = Math.min(limit, Math.max(2, this.guests));
   }
   constructor() {
     if (this.reservationPage) {
@@ -168,7 +194,7 @@ export class App {
         this.end = "";
       }
 
-      this.guests = Math.min(this.guests, this.s.capacity);
+      this.adjustGuests();
       this.map = this.safe.bypassSecurityTrustResourceUrl(
         "https://maps.google.com/maps?output=embed&q=" + this.destination,
       );
@@ -200,8 +226,7 @@ export class App {
   }
   openAvailability() {
     if (this.room.mode && this.room.mode !== this.mode) {
-      this.mode = this.room.mode;
-      this.day = this.end = "";
+      this.changeMode(this.room.mode);
     }
     this.open("calendar");
   }
@@ -309,11 +334,11 @@ export class App {
 
   get ready() {
     return this.mode === "hour"
-      ? this.free(this.day)
+      ? this.durations.includes(this.duration)
       : !!this.end && this.range.every((d) => this.available(d));
   }
   get guestIndex() {
-    return this.guests - Math.min(this.s.capacity, 2);
+    return this.guests - Math.min(capacityFor(this.s, this.mode), 2);
   }
   get cost() {
     return calculate(
@@ -351,13 +376,8 @@ export class App {
     return result;
   }
 
-  free(day: string, h = this.hour) {
-    if (
-      !day ||
-      day < this.today ||
-      h + this.duration > (new Date(day).getUTCDay() === 0 ? 21 : 22)
-    )
-      return false;
+  durationsAt(day: string, h: number) {
+    if (!day || day < this.today) return [];
     if (
       day === this.today &&
       h <=
@@ -369,25 +389,33 @@ export class App {
           }),
         )
     )
-      return false;
-    for (let i = 0; i < this.duration; i++)
-      if (this.busy.has(day + "T" + String(h + i).padStart(2, "0")))
-        return false;
-    return true;
+      return [];
+    return durationsFor(h, hour =>
+      this.busy.has(day + "T" + String(hour).padStart(2, "0")),
+    );
+  }
+  get durations() {
+    return this.durationsAt(this.day, this.hour);
+  }
+  changeHour(hour: number) {
+    this.hour = hour;
+    const options = this.durations;
+    this.duration = Math.min(this.duration, options.at(-1) ?? minimumHours);
+    this.error = "";
   }
   available(d: string) {
     if (!d) return false;
     return this.mode === "day"
       ? d > this.today && !this.occupied.has(d)
-      : this.hours.some((h) => this.free(d, h));
+      : this.hours.some((h) => this.durationsAt(d, h).length > 0);
   }
   choose(d: string) {
     this.error = "";
     if (this.mode === "hour") {
       this.day = d;
       this.end = "";
-      if (!this.free(d))
-        this.hour = this.hours.find((h) => this.free(d, h)) ?? 9;
+      this.changeHour(this.durations.length ? this.hour :
+        this.hours.find(h => this.durationsAt(d, h).length) ?? opening);
       return;
     }
     if (!this.day || this.end || d < this.day) {

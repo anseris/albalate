@@ -198,8 +198,8 @@
       ><svg><use href="#house" /></svg>
       <div>
         Tipo de estancia<select
-          [(ngModel)]="mode"
-          (ngModelChange)="day='';end='';error=''"
+          [ngModel]="mode"
+          (ngModelChange)="changeMode($event)"
         >
           @if(s.rentals.day){
           <option value="day">Por días · casa entera</option>
@@ -274,8 +274,8 @@
     <div class="eyebrow">Planifica tu visita</div>
     <h2>{{s.ratesTitle||'Tarifas por temporada'}}</h2>
     <label class="price-guests"
-      >Precios para<select [(ngModel)]="guests">
-        @for(n of people;track n){
+      >Precios para<select [ngModel]="guests" (ngModelChange)="selectGroup($event)">
+        @for(n of priceGroups;track n){
         <option [ngValue]="n">{{n}} {{n===1?'huésped':'huéspedes'}}</option>
         }
       </select></label
@@ -286,7 +286,7 @@
         (click)="open('calendar')"
       >
         <b>{{r.name}}</b>Del {{md(r.start)}} al {{md(r.end)}}
-        @if(s.rentals.day){
+        @if(fits('day')){
         <p>Casa entera · por día</p>
         <small
           >Fin de semana y festivos · {{r.day.weekend[guestIndex]}} €<br />Entre
@@ -294,7 +294,7 @@
         >
         @for(t of r.discounts;track t){<small
           >−{{t.percent}} % desde {{t.days}} días</small
-        >} } @if(s.rentals.hour){
+        >} } @if(fits('hour')){
         <p>Por hora</p>
         <small
           >Fin de semana y festivos · {{r.hour.weekend[guestIndex]}} €<br />Entre
@@ -304,8 +304,9 @@
       >}
     </div>
     <p>
-      Casa completa para {{s.capacity}} personas como máximo. Precios totales
-      para el grupo seleccionado.
+      @if(s.rentals.day){Alojamiento completo para un máximo de {{s.capacity}} {{s.capacity===1?'huésped':'huéspedes'}}. }
+      @if(s.rentals.hour){Por horas, hasta {{s.hourCapacity}} {{s.hourCapacity===1?'huésped':'huéspedes'}}. }
+      Precios totales para el grupo seleccionado.
     </p>
     <details class="cancellation">
       <summary>Condiciones de cancelación</summary>
@@ -412,7 +413,7 @@
     } } @case('calendar'){
     <h2>Reservar la casa</h2>
     <div class="row">
-      <select [(ngModel)]="mode" (ngModelChange)="day='';end='';error=''">
+      <select [ngModel]="mode" (ngModelChange)="changeMode($event)">
         @if(s.rentals.day){
         <option value="day">Por días · casa entera</option>
         } @if(s.rentals.hour){
@@ -427,8 +428,8 @@
     </div>
     <p>
       @switch(mode){ @case('day'){Elige el primer y último día completos. Para
-      un solo día, pulsa dos veces la misma fecha.} @default{De 9:00 a 22:00,
-      domingos hasta las 21:00. Tarifa especial desde el viernes a las 16:00 y
+      un solo día, pulsa dos veces la misma fecha.} @default{De 09:00 a 21:00 todos los días.
+      Estancias de 3 a 12 horas. Tarifa especial desde el viernes a las 16:00 y
       en festivos.}}
     </p>
     <div class="row">
@@ -462,24 +463,24 @@
     } @if(mode==='hour'){
     <div class="row">
       <label
-        >Hora<select [(ngModel)]="hour">
+        >Entrada<select [ngModel]="hour" (ngModelChange)="changeHour($event)" [disabled]="!day">
           @for(h of hours;track h){
-          <option [disabled]="!free(day,h)" [ngValue]="h">
+          <option [disabled]="!durationsAt(day,h).length" [ngValue]="h">
             {{h}}:00 {{held.has(day+'T'+(h<10?'0':'')+h)?'· Prerreserva':''}}
           </option>
           }
         </select></label
       >
       <label
-        >Duración<select [(ngModel)]="duration" (ngModelChange)="choose(day)">
-          @for(h of hours;track h){
+        >Duración<select [(ngModel)]="duration" [disabled]="!durations.length">
+          @for(h of durations;track h){
           <option [ngValue]="h">{{h}} h</option>
           }
         </select></label
       >
     </div>
     } @if(ready){
-    <p>{{format(day)}} @if(end){ – {{format(end)}}}</p>
+    <p>{{format(day)}} @if(end){ – {{format(end)}}} @else if(mode==='hour'){ · {{hour}}:00 – {{hour+duration}}:00}</p>
 
     @let result=cost; @for(line of result.lines;track $index){
     <small

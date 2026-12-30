@@ -2,6 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initial, quote, valid, normalize } from "./src/models/site.js";
 import { richPrefix } from "./src/models/rich.js";
+import { durationsFor, entryHours } from "./src/models/hourly.js";
+test("entradas y duraciones hasta las 21:00 todos los días", () => {
+  assert.deepEqual(entryHours, [9,10,11,12,13,14,15,16,17,18]);
+  assert.deepEqual(durationsFor(9), [3,4,5,6,7,8,9,10,11,12]);
+  assert.deepEqual(durationsFor(15), [3,4,5,6]);
+  assert.deepEqual(durationsFor(18), [3]);
+  assert.deepEqual(durationsFor(15, h => h === 19), [3,4]);
+  assert.deepEqual(durationsFor(15, h => h === 17), []);
+  for (const day of ["2030-01-04","2030-01-06","2030-01-07"]) {
+    const book = (hour: number, duration: number) =>
+      quote(initial, {day, mode:"hour", hour, duration, guests:2});
+    assert.equal(book(9,12)?.slots.length,12);
+    assert.equal(book(15,6)?.slots.at(-1),day+"T20");
+    assert.ok(book(18,3));
+    for (const [hour, duration] of [[8,3],[9,2],[9,13],[15,7],[19,3],[15,3.5]]) {
+      assert.equal(book(hour,duration), undefined);
+    }
+  }
+});
 test("texto enriquecido con formato limitado y longitud visible", () => {
   const check = (html: string) => valid({ ...initial, subtitle: richPrefix + html });
   assert.ok(check("<p><strong>Casa</strong></p><ul><li>Piscina</li></ul>"));
@@ -32,6 +51,24 @@ test("temporadas completas sin solapamiento", () => {
     }),
   );
 });
+test("aforo y precios independientes por modalidad", () => {
+  const {hourCapacity, ...old} = initial;
+  assert.equal(normalize(old).hourCapacity, old.capacity);
+  const site = structuredClone(initial);
+  site.capacity = 4;
+  site.hourCapacity = 8;
+  const stay = {day:"2030-01-05", end:"2030-01-05", hour:16, duration:3, guests:5};
+  assert.ok(valid(site));
+  assert.equal(quote(site, {...stay, mode:"day"}), undefined);
+  assert.ok(quote(site, {...stay, mode:"hour"}));
+  site.hourCapacity = 1;
+  assert.ok(quote(site, {...stay, mode:"day", guests:4}));
+  assert.equal(quote(site, {...stay, mode:"hour", guests:2}), undefined);
+  assert.equal(quote(site, {...stay, mode:"hour", guests:1})?.total, 3 * site.rates[0].hour.weekend[0]);
+  assert.ok(!valid({...site, hourCapacity: 9}));
+  assert.ok(!valid({...site, hourCapacity: 0}));
+  assert.ok(!valid({...site, capacity: 101}));
+});
 test("fin de semana y franjas horarias", () => {
   const b = {
     day: "2030-01-04",
@@ -46,7 +83,7 @@ test("fin de semana y franjas horarias", () => {
   assert.equal(q.slots.length, 48);
   assert.ok(!quote(initial, { ...b, day: "2030-01-06" }));
   assert.ok(!quote(initial, { ...b, guests: 10 }));
-  const h = { ...b, mode: "hour", day: "2030-01-05" };
+  const h = { ...b, mode: "hour", day: "2030-01-05", duration: 3 };
   assert.ok(q.slots.includes(quote(initial, h)!.slots[0]));
   assert.ok(
     !q.slots.includes(
@@ -108,15 +145,15 @@ test("precios por huéspedes, festivos y cambio de hora del viernes", () => {
     day: "2030-01-04",
     mode: "hour",
     hour: 15,
-    duration: 2,
+    duration: 3,
     guests: 2,
   };
-  assert.equal(quote(site, b)?.total, 28);
-  assert.equal(quote(site, { ...b, day: "2030-01-07" })?.total, 36);
-  assert.equal(quote(site, { ...b, day: "2030-01-08" })?.total, 20);
+  assert.equal(quote(site, b)?.total, 46);
+  assert.equal(quote(site, { ...b, day: "2030-01-07" })?.total, 54);
+  assert.equal(quote(site, { ...b, day: "2030-01-08" })?.total, 30);
   assert.equal(
-    quote(site, { ...b, day: "2030-01-06", hour: 20, duration: 1 })?.total,
-    18,
+    quote(site, { ...b, day: "2030-01-06", hour: 18 })?.total,
+    54,
   );
   assert.ok(!quote(site, { ...b, day: "2030-01-06", hour: 21, duration: 1 }));
 
@@ -135,7 +172,7 @@ test("precios por huéspedes, festivos y cambio de hora del viernes", () => {
     { days: 4, percent: 20 },
   ];
   const three = { ...b, guests: 3 };
-  assert.equal(quote(site, three)?.total, 45);
+  assert.equal(quote(site, three)?.total, 80);
   assert.equal(
     quote(site, { ...three, mode: "day", end: "2030-01-06" })?.total,
     234,

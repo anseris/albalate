@@ -10,6 +10,7 @@ export type Rate = {
 };
 export type Pricing = {
   capacity: number;
+  hourCapacity: number;
   holidays: string[];
   rates: Rate[];
   rentals: Record<Mode, boolean>;
@@ -19,7 +20,11 @@ export function includes(r: Rate, n: number) {
     ? n >= r.start && n <= r.end
     : n >= r.start || n <= r.end;
 }
+export function capacityFor(s: Pick<Pricing, "capacity" | "hourCapacity">, mode: Mode) {
+  return mode === "hour" ? s.hourCapacity : s.capacity;
+}
 export function guestCounts(capacity: number) {
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) return [];
   const first = Math.min(2, capacity);
   return Array.from(
     { length: Math.min(capacity, 100) - first + 1 },
@@ -44,7 +49,7 @@ export function calculate(
       percent: number;
     }
   >();
-  const index = guests - Math.min(2, s.capacity);
+  const index = guests - Math.min(2, capacityFor(s, mode));
   const hourly = mode === "hour";
   for (let i = 0; i < units; i++) {
     const date = new Date(Date.parse(day) + (hourly ? 0 : i) * 86400000);

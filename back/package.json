@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "admin:create": "node create-admin.mjs",
     "mail:verify": "tsx src/verify-mail.ts",
     "test": "tsx --test test.ts",
     "test:bookings": "npm run build && node booking-flow.test.mjs --simulation && node booking-flow.test.mjs"

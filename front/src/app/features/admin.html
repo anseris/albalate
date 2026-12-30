@@ -57,17 +57,22 @@
       <label>Título de portada<input [(ngModel)]="draft.title" /></label>
       <rich-editor
          caption="Descripción" [(value)]="draft.subtitle" />
-      <label
-        >Capacidad máxima<input
-          type="number"
-          min="1"
-          max="100"
-          [(ngModel)]="draft.capacity"
-      /></label>
       <label>Pie de página<input [(ngModel)]="draft.footer" /></label>
       <ng-container
         *ngTemplateOutlet="gallery;context:{$implicit:draft.covers}"
       />
+    </div>
+    } @case(10){
+    <p>Indica el número máximo de huéspedes para cada tipo de estancia.</p>
+    <div class="box">
+      <label>Alojamiento completo
+        <input type="number" min="1" max="100" step="1" required [(ngModel)]="draft.capacity" />
+      </label>
+      <label>Por horas
+        <input type="number" min="1" max="100" step="1" required [(ngModel)]="draft.hourCapacity" />
+      </label>
+      <small class="full">Si amplías una capacidad, completa los precios de los nuevos grupos en Tarifas antes de guardar.</small>
+      <button class="inline-link" (click)="select(4)">Ir a tarifas</button>
     </div>
     } @case(1){
     <p>
@@ -415,7 +420,7 @@
             <strong>Huéspedes</strong><strong>Fin de semana</strong
             ><strong>Entre semana</strong>
           </div>
-          @for(n of counts;track n;let guestIndex=$index){
+          @for(n of counts(type.key);track n;let guestIndex=$index){
           <div class="price-row">
             <span>{{n}}</span>
             @for(period of ['weekend','weekday'];track period){
