@@ -1,3 +1,4 @@
+import { validRich } from "./rich.js";
 import { calculate, guestCounts, includes, type Pricing } from "./pricing.js";
 const legacy = {
   name: "Casa Sierra",
@@ -109,6 +110,8 @@ export type Site = Omit<
   typeof legacy,
   "cover" | "rates" | "rooms" | "places"
 > & {
+  cancellationMessage: string;
+  cancellationPolicy: string;
   instructions: { days: number; bizum: string; iban: string; notes: string };
   payments: { enabled: boolean; card: boolean; bizum: boolean };
   rentals: Pricing["rentals"];
@@ -136,6 +139,10 @@ export function normalize(raw: any): Site {
   });
   return {
     ...rest,
+    cancellationMessage: raw.cancellationMessage ?? "Con cancelación gratuita",
+    cancellationPolicy:
+      raw.cancellationPolicy ??
+      "Antes de reservar, consulta con el alojamiento los plazos de cancelación y las condiciones de reembolso. Para solicitar una cancelación, indica el nombre de la reserva y las fechas de la estancia.",
     stays: raw.stays ?? defaultStays(),
     instructions: {
       days: 3,
@@ -199,7 +206,8 @@ export function valid(s: Site) {
     Math.abs(v * 100 - Math.round(v * 100)) < 1e-7;
   return (
     !!s &&
-    [s.name, s.location, s.title, s.subtitle, s.destination].every(str) &&
+    [s.name, s.location, s.title, s.destination].every(str) &&
+    validRich(s.subtitle) &&
     [s.roomsTitle, s.placesTitle, s.ratesTitle, s.contactTitle, s.footer].every(
       (v) => v === undefined || (typeof v === "string" && v.length <= 2000),
     ) &&
@@ -217,13 +225,13 @@ export function valid(s: Site) {
         Array.isArray(a) &&
         a.length &&
         a.every(
-          (r) => r && str(r.name) && imgs(r.images) && str(r.description),
+          (r) => r && str(r.name) && imgs(r.images) && validRich(r.description),
         ),
     ) &&
     s.rooms.every(
       (r) => Array.isArray(r.equipment) && r.equipment.every(str),
     ) &&
-    s.places.every((r) => str(r.detail)) &&
+    s.places.every((r) => validRich(r.detail)) &&
     Array.isArray(s.stays) &&
     s.stays.length === 2 &&
     s.stays.every(
@@ -231,21 +239,23 @@ export function valid(s: Site) {
         r &&
         r.mode === (i === 0 ? "day" : "hour") &&
         str(r.name) &&
-        str(r.description) &&
-        str(r.detail) &&
+        validRich(r.description) &&
+        validRich(r.detail) &&
         imgs(r.images) &&
         [r.included, r.excluded].every(
           (list) => Array.isArray(list) && list.every(str),
         ),
     ) &&
+    str(s.cancellationMessage) &&
+    s.cancellationMessage.length <= 100 &&
+    validRich(s.cancellationPolicy, 4000) &&
     !!s.instructions &&
     Number.isInteger(s.instructions.days) &&
     s.instructions.days >= 1 &&
     s.instructions.days <= 365 &&
     str(s.instructions.bizum) &&
     str(s.instructions.iban) &&
-    typeof s.instructions.notes === "string" &&
-    s.instructions.notes.length <= 4000 &&
+    validRich(s.instructions.notes, 4000, true) &&
     !!s.payments &&
     [s.payments.enabled, s.payments.card, s.payments.bizum].every(
       (v) => typeof v === "boolean",

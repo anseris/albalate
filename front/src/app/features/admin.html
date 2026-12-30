@@ -48,16 +48,15 @@
     </div>
     } @if(error()){
     <p role="alert">{{error()}}</p>
-    } @if(notice()&&!dirty){
+    } @if(notice()&&(!dirty||tab===6)){
     <p role="status">{{notice()}}</p>
     } @switch(tab){ @case(0){
     <div class="box">
       <label>Nombre de la casa<input [(ngModel)]="draft.name" /></label>
       <label>Localidad<input [(ngModel)]="draft.location" /></label>
       <label>Título de portada<input [(ngModel)]="draft.title" /></label>
-      <label
-        >Descripción<textarea [(ngModel)]="draft.subtitle"></textarea>
-      </label>
+      <rich-editor
+         caption="Descripción" [(value)]="draft.subtitle" />
       <label
         >Capacidad máxima<input
           type="number"
@@ -91,15 +90,10 @@
         >
       </div>
       <label class="full">Nombre<input [(ngModel)]="stay.name" /></label>
-      <label class="full"
-        >Descripción corta<textarea
-          class="short"
-          [(ngModel)]="stay.description"
-        ></textarea>
-      </label>
-      <label class="full"
-        >Descripción<textarea [(ngModel)]="stay.detail"></textarea>
-      </label>
+      <rich-editor class="full"
+         caption="Descripción corta" [(value)]="stay.description" />
+      <rich-editor class="full"
+         caption="Descripción" [(value)]="stay.detail" />
       @for(key of ['included','excluded'];track key){
       <div class="stay-items">
         <strong>{{$first?'Incluye':'No incluye'}}</strong>
@@ -144,8 +138,15 @@
     } @case(8){<payment-list
       [bookings]="bookings"
       (show)="openBooking($event)"
-    />} @case(7){
-
+    />} @case(9){
+    <div class="box">
+      <label class="full">Mensaje principal
+        <input type="text" required maxlength="100" [(ngModel)]="draft.cancellationMessage" />
+      </label>
+      <rich-editor class="full" caption="Listado de condiciones" [limit]="4000" [(value)]="draft.cancellationPolicy" />
+      <small class="full">En la portada, el botón «Ver condiciones» aparecerá junto al mensaje principal y abrirá el listado.</small>
+    </div>
+    } @case(7){
     <h3>Prerreservas por formulario</h3>
     <div class="box">
       <label class="full"
@@ -164,12 +165,8 @@
         >Cuenta de transferencia (IBAN)<input
           [(ngModel)]="draft.instructions.iban"
       /></label>
-      <label class="full"
-        >Indicaciones de pago<textarea
-          maxlength="4000"
-          [(ngModel)]="draft.instructions.notes"
-        ></textarea>
-      </label>
+      <rich-editor class="full"
+         caption="Indicaciones de pago" [limit]="4000" [(value)]="draft.instructions.notes" />
       <small class="full"
         >El plazo solo afecta a nuevas prerreservas. Los datos e indicaciones se
         consultan desde el enlace privado del correo.</small
@@ -213,8 +210,8 @@
       <p class="full">
         Modo simulación. Al activar los pagos, los métodos seleccionados
         permitirán simular pagos aprobados y rechazados. Las pruebas aprobadas
-        aparecen en Reservas sin bloquear las fechas. No se realizan cobros ni
-        se envían correos de prueba.
+        bloquean las fechas y envían correos sin realizar cobros. Puedes liberar
+        las fechas desde Reservas con «Eliminar prueba».
       </p>
       }
     </div>
@@ -229,15 +226,26 @@
           >{{b.day.split('-').reverse().join('/')}} · {{b.hour}}:00</strong
         >
 
-        @if(b.unread){<span class="badge">Nueva</span>}
+        @if(b.simulation){<strong>Simulación · Sin cargo</strong>}
+        @if(b.unread){<span class="badge">{{b.status==='cancelRequested'?'Cancelación':'Nueva'}}</span>}
         <p>
-          {{b.status==='expired'?'Prerreserva
+          {{b.status==='cancelRequested'?'Cancelación pendiente de confirmar':b.status==='canceled'?'Cancelación confirmada':b.status==='prepaid'?'Prerreserva pagada · Pendiente de confirmar':b.status==='expired'?'Prerreserva
           caducada':b.status==='simulated'?'SIMULACIÓN · Sin cargo ni
           reserva':b.status==='requested'?'Solicitud
           pendiente':b.status==='pending'?'Pago
           pendiente':b.status==='paid'?'Pagada y confirmada':'Confirmada'}}
-          {{b.method==='card'?'· Tarjeta':b.method==='bizum'?'· Bizum':''}}
+          {{b.method==='card'?'· Tarjeta':b.method==='bizum'?'· Bizum':'· Formulario'}}
+          {{b.manualMethod}}
         </p>
+        @if(b.status==='prepaid'){
+          <p>Confirmar antes de {{confirmationDeadline(b.paidAt)}} (Madrid)</p>
+          <small>Correo de prerreserva · {{b.guestMailStatus==='sent'?'Enviado':b.guestMailStatus==='pending'?'Enviando…':'No enviado'}}</small>
+        }
+        @if(b.canceledAt){
+          <p>Cancelada por el huésped el {{deadline(b.canceledAt)}}. Fechas liberadas.</p>
+          <small>Aviso de cancelación al administrador · {{b.cancelAdminMail==='sent'?'Enviado':b.cancelAdminMail==='pending'?'Enviando…':'No enviado'}}</small>
+          @if(b.cancelGuestMail){<small>Confirmación al huésped · {{b.cancelGuestMail==='sent'?'Enviada':b.cancelGuestMail==='pending'?'Enviando…':'No enviada'}}</small>}
+        }
 
         <small>Referencia {{b._id.slice(-8).toUpperCase()}}</small>
         @if(b.paidAt){<small>Pago registrado el {{deadline(b.paidAt)}}</small>}
@@ -271,6 +279,18 @@
         pers. · {{b.total}} €
       </div>
       <div class="booking-actions">
+        @if(b.status!=='simulated'){
+          <button title="Enviar correo al titular" [disabled]="busy()" (click)="compose(b._id)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/>
+            </svg> Enviar correo
+          </button>
+        }
+        @if(b.status==='cancelRequested'||(b.status==='canceled'&&['failed','unconfigured'].includes(b.cancelGuestMail))){
+          <button class="primary" [disabled]="busy()" (click)="sendBookingMail(b._id,true)">
+            {{b.status==='canceled'?'Reenviar confirmación de cancelación':'Confirmar cancelación'}}
+          </button>
+        }
         @if(b.status==='confirmed'&&b.paidAt){<button
           [disabled]="busy()||!mailReady||b.confirmationMailStatus==='pending'"
           (click)="resendConfirmation(b._id)"
@@ -278,26 +298,46 @@
           Reenviar confirmación</button
         >} @if(b.unread){<button [disabled]="busy()" (click)="review(b._id)">
           Marcar como leída</button
-        >} @if(b.status==='requested'){<button
+        >} @if(b.status==='requested'){
+          <label>Forma de pago
+            <select [(ngModel)]="manualMethods[b._id]">
+              <option [ngValue]="undefined">Seleccionar</option>
+              <option>Bizum</option><option>Transferencia</option><option>Otro</option>
+            </select>
+          </label>
+        }
+        @if(b.status==='requested'||b.status==='prepaid'){<button
           class="primary"
-          [disabled]="busy()"
+          [disabled]="busy()||(b.status==='requested'&&!manualMethods[b._id])"
           (click)="review(b._id,true)"
         >
           Registrar pago y confirmar</button
-        >} @if(b.status==='requested'&&b.expiresAt){<button
+        >} @if((b.status==='requested'&&b.expiresAt)||(b.status==='prepaid'&&['failed','unconfigured'].includes(b.guestMailStatus))){<button
           [disabled]="busy()||!mailReady"
           (click)="resend(b._id)"
         >
-          Reenviar instrucciones</button
-        >} @if(b.status!=='pending'&&b.status!=='paid'&&b.status!=='expired'){
+          {{b.status==='prepaid'?'Reenviar prerreserva':'Reenviar instrucciones'}}</button
+        >} @if(b.simulation||b.status==='simulated'||b.status==='requested'||(b.status==='confirmed'&&b.method==='request')){
         <button
           class="danger"
           [disabled]="busy()"
-          (click)="cancel(b._id,b.status==='simulated')"
+          (click)="cancel(b._id,b.simulation||b.status==='simulated')"
         >
-          {{b.status==='simulated'?'Eliminar prueba':'Cancelar reserva'}}</button
+          {{b.simulation||b.status==='simulated'?'Eliminar prueba':'Cancelar reserva'}}</button
         >}
       </div>
+      @if(composer.id===b._id){
+        <div class="full">
+          <h3>Correo para {{b.guestName}} · {{b.email}}</h3>
+          <label>Asunto<input maxlength="150" [(ngModel)]="composer.subject" /></label>
+          <rich-editor caption="Mensaje" [limit]="4000" [(value)]="composer.message" />
+          @if(error()){<p role="alert">{{error()}}</p>}
+          <div class="actions">
+            <button [disabled]="busy()" (click)="compose()">Cerrar</button>
+            <button class="primary" [disabled]="busy()||!mailReady" (click)="sendBookingMail(b._id)">Enviar al titular</button>
+          </div>
+        </div>
+      }
     </div>
     }@empty{
     <p class="box">Todavía no hay reservas.</p>
@@ -429,11 +469,8 @@
         }
       </div>
       }@else{
-      <label
-        >{{tab===2?'Descripción':'Descripción corta'}}<textarea
-          [(ngModel)]="r.description"
-        ></textarea>
-      </label>
+      <rich-editor
+         caption="{{tab===2?'Descripción':'Descripción corta'}}" [(value)]="r.description" />
       @if(tab===2){
       <div class="full">
         <strong>Equipamiento</strong>
@@ -451,9 +488,8 @@
           + Añadir equipamiento
         </button>
       </div>
-      }@else{<label class="full"
-        >Descripción<textarea [(ngModel)]="r.detail"></textarea></label
-      >}
+      }@else{<rich-editor class="full"
+         caption="Descripción" [(value)]="r.detail" />}
       <ng-container *ngTemplateOutlet="gallery;context:{$implicit:r.images}" />
       }
       <button

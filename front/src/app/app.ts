@@ -1,3 +1,4 @@
+import { RichTextPipe } from "./core/rich-text";
 import { isVideo } from "./media";
 import {
   calculate,
@@ -12,7 +13,7 @@ import { api, deadline } from "./core/api";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 @Component({
   selector: "app-root",
-  imports: [FormsModule, AdminPage],
+  imports: [FormsModule, AdminPage, RichTextPipe],
   templateUrl: "./app.html",
 })
 export class App {
@@ -29,6 +30,21 @@ export class App {
   instructionsPage = location.pathname.replace(/\/$/, "") === "/instrucciones";
   reservationPage = location.pathname.replace(/\/$/, "") === "/reserva";
   reservation: any;
+  showCancellation = new URLSearchParams(location.search).has("cancelar");
+  async cancelReservation() {
+    if (this.saving || !window.confirm("¿Cancelar la reserva y liberar las fechas? Esta acción no se puede deshacer.")) return;
+    this.saving = true;
+    this.error = "";
+    try {
+      const {status} = await api("cancel-reservation", {token: location.hash.slice(1)});
+      this.reservation.status = status;
+    } catch (e: any) {
+      this.error = e.message;
+    } finally {
+      this.saving = false;
+      this.cd.markForCheck();
+    }
+  }
   async loadReservation() {
     try {
       this.reservation = await api("reservation", {
@@ -78,7 +94,13 @@ export class App {
     if (this.adminPage || !token || !/^[a-f0-9]{48}$/.test(token)) return;
     this.open("result");
     try {
-      this.paymentResult = (await api("payments/" + token)).status;
+      for (let attempt = 0; attempt < 10 && this.modal === "result"; attempt++) {
+        this.paymentResult = (await api("payments/" + token)).status;
+        this.cd.markForCheck();
+        if (this.paymentResult !== "pending" || attempt === 9) break;
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      }
+      await this.refresh();
     } catch {
       this.paymentResult = "unknown";
     }
@@ -186,7 +208,7 @@ export class App {
   open(m: string) {
     this.error = "";
     if (this.saving && this.modal === "checkout" && !m) return;
-    if (this.modal === "success" || this.modal === "simulated") {
+    if (this.modal === "success" || this.modal === "result") {
       this.day = "";
       this.end = "";
     }
@@ -215,7 +237,12 @@ export class App {
       }
       await this.refresh();
 
-      this.open(next);
+      if (path === "bookings" && response.status === "prepaid") {
+        this.paymentResult = response.status;
+        this.open("result");
+      } else {
+        this.open(next);
+      }
       this.password = "";
       if (path === "bookings") {
         this.guestName = "";
@@ -259,7 +286,7 @@ export class App {
         guests: this.guests,
         total: this.total,
       },
-      simulate ? "simulated" : "success",
+      "success",
     );
   }
 

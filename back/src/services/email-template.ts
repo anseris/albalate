@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 
 type Message = {
+  simulation?: boolean;
   kind: "hold" | "paid" | "admin";
+  label?: string;
+  cancelUrl?: string;
+  bodyHtml?: string;
   house: string;
   location: string;
   reference: string;
@@ -35,7 +39,7 @@ const icon = (key: string) => ({
 export function styledEmail(m: Message) {
   const { kind } = m;
   const accent = kind === "hold" ? "#895313" : "#204d3c";
-  const label = {
+  const label = m.simulation ? "Simulación · Sin cargo ni devolución real" : m.label || {
     hold: "Pendiente de pago",
     paid: "Pago recibido",
     admin: "Administración",
@@ -62,7 +66,7 @@ export function styledEmail(m: Message) {
 <table role="presentation" cellspacing="0" cellpadding="0"><tr><td width="56"><img src="cid:${kind}@albalate.local" width="44" height="44" alt="" style="display:block"></td>
 <td style="font:bold 12px Arial,sans-serif;color:${accent};letter-spacing:1.5px;text-transform:uppercase">${label}</td></tr></table>
 <h1 class="headline" style="font:normal 35px/1.15 Georgia,serif;letter-spacing:-1px;margin:17px 0 10px;color:#163d2f">${escape(m.heading)}</h1>
-<p style="font:16px/1.55 Arial,sans-serif;margin:0 0 20px;color:#46584f">${escape(m.intro)}</p>
+<div style="font:16px/1.55 Arial,sans-serif;margin:0 0 20px;color:#46584f">${m.bodyHtml ?? escape(m.intro)}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td class="info" bgcolor="#f2f6f1" style="border-radius:13px;padding:10px 20px">
 <table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;font-family:Arial,sans-serif">
 <colgroup><col width="33%"><col width="67%"></colgroup>
@@ -75,6 +79,7 @@ ${row("Huéspedes", String(m.guests))}
 </table></td></tr></table>
 ${m.note ? `<p style="border-left:4px solid #cc8c2e;padding:13px 15px;background:#fff5de;color:#734410;font:15px/1.5 Arial,sans-serif;margin:18px 0 0">${escape(m.note)}</p>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr><td bgcolor="#204d3c" align="center" style="border-radius:10px;mso-padding-alt:16px 20px"><a class="cta" href="${escape(m.url)}" style="display:block;padding:16px 20px;font:bold 16px Arial,sans-serif;color:#ffffff;text-decoration:none">${escape(m.action)} &nbsp; →</a></td></tr></table>
+${m.cancelUrl ? `<a class="cta" href="${escape(m.cancelUrl)}" style="display:block;text-align:center;margin-top:12px;padding:13px;border:1px solid #993f35;border-radius:10px;color:#993f35;font-weight:bold;text-decoration:none">Cancelar reserva</a>` : ""}
 <p style="margin:18px 0 0;color:#56685e;font:13px/1.5 Arial,sans-serif">${escape(m.footer)}</p>
 </td></tr></table>
 </td></tr></table></body></html>`;

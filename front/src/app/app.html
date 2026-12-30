@@ -20,8 +20,9 @@
 @if(reservationPage){
 <main class="private-page">
   @if(reservation;as b){
+  @if(b.simulation){<p class="hold-note">Simulación · Sin cargo ni devolución real</p>}
   <div class="eyebrow">{{b.house}}</div>
-  <h2>Reserva confirmada</h2>
+  <h2>{{b.status==='confirmed'?'Reserva confirmada':b.status==='canceled'?'Cancelación confirmada':'Reserva cancelada'}}</h2>
   <p>Referencia <strong>{{b.reference}}</strong></p>
   <div class="summary">
     <strong>{{b.stay}}</strong>
@@ -34,6 +35,21 @@
     <strong>Pagado · {{b.total}} €</strong
     ><small>{{deadline(b.paidAt)}} (Madrid)</small>
   </div>
+  @if(b.status==='confirmed'){
+    <details [open]="showCancellation" class="cancellation">
+      <summary>Cancelar reserva</summary>
+      <div class="rich-content" [innerHTML]="b.cancellationPolicy | richText"></div>
+      <p>Al cancelar, las fechas quedarán libres de inmediato.</p>
+      <button class="primary" [disabled]="saving" (click)="cancelReservation()">
+        {{saving?'Cancelando…':'Cancelar mi reserva'}}
+      </button>
+      @if(error){<p role="alert">{{error}}</p>}
+    </details>
+  } @else if(b.status==='cancelRequested'){
+    <p>Las fechas ya están libres. Recibirás un correo cuando el alojamiento confirme la cancelación.</p>
+  } @else {
+    <p>El plazo de devolución es de 48 a 72 horas desde la confirmación de la cancelación.</p>
+  }
   <h3>Ubicación y contacto</h3>
   <p>{{b.location}}</p>
   @if(b.phone){<a [href]="'tel:'+b.phone">{{b.phone}}</a>} @if(b.email){<a
@@ -64,7 +80,7 @@
   <p>{{info.bizum}}</p>
   <h3>Transferencia bancaria</h3>
   <p>{{info.iban}}</p>
-  <p class="detail">{{info.notes}}</p>
+  <div class="rich-content" [innerHTML]="(info.notes) | richText"></div>
   <p>La reserva se confirmará tras verificar la recepción del pago.</p>
   }@else{
   <p>{{error||'Comprobando el enlace…'}}</p>
@@ -144,11 +160,17 @@
         <svg><use href="#pin" /></svg>{{s.location}}
       </div>
       <h1>{{s.title}}</h1>
-      <p>{{s.subtitle}}</p>
+      <div class="rich-content" [innerHTML]="(s.subtitle) | richText"></div>
       <button class="discover" (click)="open('gallery')">
         Ver galería <span>↗</span>
       </button>
     </div>
+    <div class="hero-bottom">
+      <div class="policy-banner">
+        <strong>{{s.cancellationMessage}}</strong>
+        <button class="policy-link" (click)="open('policy')" aria-haspopup="dialog"
+          aria-label="Ver condiciones de cancelación">Ver condiciones</button>
+      </div>
     @if(photos.length>1){
     <div class="dots">
       @for(pic of photos;track $index){<button
@@ -169,6 +191,7 @@
       </button>
     </div>
     }
+    </div>
   </section>
   <div class="bar">
     <label
@@ -223,7 +246,7 @@
           }
         </span>
         <b>{{stay.name}} <span>↗</span></b>
-        <small>{{stay.description}}</small>
+        <small class="rich-content" [innerHTML]="(stay.description) | richText"></small>
       </button>
       }
     </div>
@@ -242,7 +265,7 @@
       >
         @if(isVideo(r.images[0])){<video [src]="r.images[0]" playsinline muted preload="metadata" aria-label="Vídeo"></video><span class="play-icon" aria-hidden="true">▶</span>}@else{<img [src]="r.images[0]" [alt]="r.name" />}<b
           >{{r.name}} <span>↗</span></b
-        ><small>{{r.description}}</small></button
+        ><small class="rich-content" [innerHTML]="(r.description) | richText"></small></button
       >}
     </div>
   </section>
@@ -284,6 +307,10 @@
       Casa completa para {{s.capacity}} personas como máximo. Precios totales
       para el grupo seleccionado.
     </p>
+    <details class="cancellation">
+      <summary>Condiciones de cancelación</summary>
+      <div class="rich-content" [innerHTML]="(s.cancellationPolicy) | richText"></div>
+    </details>
   </section>
   <section class="block contact" id="contacto">
     <div>
@@ -316,7 +343,11 @@
     [class.wide]="modal==='gallery'||modal==='room'"
   >
     <button class="close" aria-label="Cerrar" (click)="open('')">×</button>
-    @switch(modal){ @case('gallery'){
+    @switch(modal){ @case('policy'){
+    <h2>Condiciones de cancelación</h2>
+    <strong>{{s.cancellationMessage}}</strong>
+    <div class="rich-content" [innerHTML]="s.cancellationPolicy | richText"></div>
+    } @case('gallery'){
     <h2>La casa</h2>
     @for(photo of photos;track $index){@if(isVideo(photo)){<video [src]="photo" playsinline controls preload="metadata"></video>}@else{<img
       [src]="photo"
@@ -350,7 +381,7 @@
       >}
     </div>
     }
-    <p class="detail">{{room.detail||room.description}}</p>
+    <div class="rich-content" [innerHTML]="(room.detail||room.description) | richText"></div>
 
     @if(room.mode){
     <div class="stay-lists">
@@ -538,6 +569,10 @@
         >
       </fieldset>
       }
+      <details class="cancellation">
+        <summary>Condiciones de cancelación</summary>
+        <div class="rich-content" [innerHTML]="(s.cancellationPolicy) | richText"></div>
+      </details>
       <button
         class="primary"
         [disabled]="saving||contact.invalid||!guestName.trim()"
@@ -561,8 +596,8 @@
       '+format(end):' · '+hour+':00 – '+(hour+duration)+':00'}}
     </p>
     <p>
-      Elige el resultado de la prueba. No se bloquearán fechas ni se enviarán
-      correos.
+      Al aprobar la prueba se bloquearán las fechas y se enviarán correos
+      al titular y al alojamiento. No se realizará ningún cobro.
     </p>
     <button class="primary" [disabled]="saving" (click)="book(true)">
       {{saving?'Procesando…':'Simular pago aprobado'}}
@@ -581,15 +616,6 @@
       Reintentar simulación
     </button>
     <button (click)="open('checkout')">Cambiar método</button>
-    } @case('simulated'){
-    <div class="eyebrow">Simulación completada</div>
-    <h2>Pago de prueba aprobado</h2>
-    <p>{{method==='card'?'Tarjeta':'Bizum'}} · {{total}} €</p>
-    <p>
-      No se ha realizado ningún cobro. La prueba se ha registrado en el panel y
-      las fechas siguen disponibles.
-    </p>
-    <button class="primary" (click)="open('')">Volver a la casa</button>
     } @case('success'){
     <h2>Prerreserva realizada</h2>
     <p>
@@ -620,8 +646,24 @@
     </p>
     <button class="primary" (click)="open('')">Volver a la casa</button>
     } @case('result'){
-    <h2>Estado del pago</h2>
-    @switch(paymentResult){ @case('paid'){
+    <h2>{{paymentResult==='prepaid'?'Prerreserva realizada':'Estado del pago'}}</h2>
+    @switch(paymentResult){ @case('prepaid'){
+      @if(receipt?.status==='prepaid'){
+        <p>Pago de prueba aprobado por {{method==='card'?'tarjeta':'Bizum'}}. Hemos apartado las fechas sin realizar ningún cobro.</p>
+        @if(receipt.guestMailStatus==='sent'){<p>Te hemos enviado el correo de prerreserva.</p>}
+        @else{<p role="alert">No se pudo enviar el correo de prerreserva. Contacta con el alojamiento.</p>}
+      } @else {
+        <p>Hemos recibido tu pago y hemos apartado las fechas.</p>
+      }
+      <p class="hold-note">Tu reserva estará confirmada en un plazo máximo de <strong>12 horas</strong>. Recibirás la confirmación por correo.</p>
+      <button class="primary" (click)="open('')">Volver a la casa</button>
+    } @case('confirmed'){
+      <p>Pago recibido. Reserva confirmada.</p>
+    } @case('cancelRequested'){
+    <p>Reserva cancelada. El alojamiento confirmará la cancelación por correo.</p>
+    } @case('canceled'){
+    <p>Cancelación confirmada.</p>
+    } @case('paid'){
     <p>Pago recibido. Reserva confirmada.</p>
     } @case('pending'){
     <p>

@@ -3,6 +3,7 @@ import { FormsModule } from "@angular/forms";
 type Reservation = {
   _id: string;
   status?: string;
+  simulation?: boolean;
   guestName?: string;
   email: string;
   phone?: string;
@@ -59,9 +60,10 @@ export class PaymentList {
       pending = 0;
     const rows = [];
     for (const b of this.bookings) {
-      if (b.status === "simulated" || b.status === "expired") continue;
+      if (b.simulation || b.status === "simulated" || b.status === "expired") continue;
       const state =
-        b.status === "confirmed" || b.status === "paid"
+        b.status === "cancelRequested" || b.status === "canceled" ? "Cancelada" :
+        b.status === "confirmed" || b.status === "paid" || b.status === "prepaid"
           ? "Pagada"
           : b.status === "requested" || b.status === "pending"
             ? "Pendiente"

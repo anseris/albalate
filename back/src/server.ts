@@ -5,6 +5,7 @@ import {
   notifyAdmin,
   notifyGuest,
   notifyConfirmation,
+  bookingNotice,
   checkout,
   paymentStatus,
   gatewayReady,
@@ -19,11 +20,11 @@ import bcrypt from "bcryptjs";
 import { initial, normalize, valid, quote } from "./models/site.js";
 
 // Reserve the API port before opening the persistent MongoDB directory.
-const server = createServer((_req, res) => {
+export const server = createServer((_req, res) => {
   res.writeHead(503).end("Iniciando Albalate");
 });
 try {
-  server.listen(3100, "127.0.0.1");
+  server.listen(process.env.NODE_ENV === "test" ? 0 : 3100, "127.0.0.1");
   await once(server, "listening");
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
@@ -64,11 +65,18 @@ const Booking = mongoose.model(
     guestName: String,
     phone: String,
     method: String,
+    simulation: Boolean,
     status: String,
     unread: Boolean,
     mailStatus: String,
     guestMailStatus: String,
     confirmationMailStatus: String,
+    cancelAdminMail: String,
+    cancelGuestMail: String,
+    canceledAt: Date,
+    cancellationConfirmedAt: Date,
+    manualMethod: String,
+    returnToken: String,
     paidAt: Date,
     expiresAt: { type: Date, index: true },
     holdDays: Number,
@@ -127,17 +135,35 @@ setInterval(() => {
     if (u.expires < Date.now()) sessions.delete(key);
 }, 60000).unref();
 
+async function deliver(b: InstanceType<typeof Booking>, event: Parameters<typeof bookingNotice>[1],
+  custom?: { subject: string; message: string }) {
+  const {name: house, location} = await site();
+  const result = await bookingNotice({
+    simulation: !!b.simulation,
+    house, location, reference: b.id.slice(-8).toUpperCase(),
+    guestName: b.guestName || "", email: b.email!, phone: b.phone || "",
+    day: b.day!, end: b.end || b.day!, mode: b.mode!, hour: b.hour!, duration: b.duration!,
+    total: b.total!, guests: b.guests!, method: b.method!, manualMethod: b.manualMethod || undefined,
+  }, event, custom);
+  if (event !== "personal") {
+    const field = event === "prepaid" ? "guestMailStatus" : event + "Mail";
+    await Booking.updateOne({_id: b._id}, {$set: {[field]: result}});
+  }
+  return result;
+}
+
 async function reconcile(token: string) {
-  const b = await Booking.findOne({ token });
+  const b = await Booking.findOne({ $or: [{ token }, { returnToken: token }] });
   if (!b) return "missing";
   if (b.status !== "pending" || !b.paymentId) return b.status;
   const status = await paymentStatus(b.paymentId, token, b.total!);
   const filter = { _id: b._id, status: "pending" };
   if (status === "paid") {
-    await Booking.updateOne(filter, {
-      $set: { status: "paid", unread: true, paidAt: new Date() },
+    const changed = await Booking.updateOne(filter, {
+      $set: { status: "prepaid", unread: true, paidAt: new Date(), guestMailStatus: "pending" },
     });
-    return "paid";
+    if (changed.modifiedCount) await deliver(b, "prepaid");
+    return "prepaid";
   }
   if (["failed", "canceled", "expired"].includes(status)) {
     await Booking.deleteOne(filter);
@@ -221,6 +247,7 @@ async function sendConfirmation(id: mongoose.Types.ObjectId) {
   if (!b?.token || !b.email) return "missing";
   const { name: house, location } = await site();
   const status = await notifyConfirmation({
+    simulation: !!b.simulation,
     house,
     location,
     email: b.email,
@@ -241,7 +268,7 @@ async function sendConfirmation(id: mongoose.Types.ObjectId) {
   return status;
 }
 const adminBookings = () =>
-  Booking.find({}, { slots: 0, token: 0, paymentId: 0 }).sort({
+  Booking.find({}, { slots: 0, token: 0, returnToken: 0, paymentId: 0 }).sort({
     unread: -1,
     createdAt: -1,
     day: 1,
@@ -286,14 +313,14 @@ api.get("/api/state", async (req, res) => {
   const { instructions, ...publicSite } = await site();
   const admin = user?.admin && req.query.view === "admin";
   const calendar = await Booking.find(
-    { status: { $nin: ["simulated", "expired"] } },
+    { status: { $nin: ["simulated", "expired", "cancelRequested", "canceled"] } },
     { slots: 1, status: 1, expiresAt: 1 },
   ).lean();
-  const holds = calendar.filter((b) => b.status === "requested" && b.expiresAt);
+  const holds = calendar.filter((b) => b.status === "requested" || b.status === "prepaid");
   res.json({
     site: admin ? { ...publicSite, instructions } : publicSite,
     held: holds.flatMap((b) => b.slots),
-    nextExpiry: holds.map((b) => b.expiresAt!.toISOString()).sort()[0],
+    nextExpiry: holds.flatMap((b) => b.expiresAt ? [b.expiresAt.toISOString()] : []).sort()[0],
     user,
     busy: calendar.flatMap((b) => b.slots),
     gatewayReady,
@@ -309,7 +336,7 @@ api.post("/api/reservation", async (req, res) => {
     return res.sendStatus(404);
   const b = await Booking.findOne({
     token,
-    status: "confirmed",
+    status: { $in: ["confirmed", "cancelRequested", "canceled"] },
     paidAt: { $exists: true },
   });
   if (!b) return res.sendStatus(404);
@@ -317,6 +344,8 @@ api.post("/api/reservation", async (req, res) => {
   res.json({
     reference: b.id.slice(-8).toUpperCase(),
     house: config.name,
+    status: b.status,
+    cancellationPolicy: config.cancellationPolicy,
     location: config.location,
     stay: config.stays.find((s) => s.mode === b.mode)?.name,
     mode: b.mode,
@@ -327,9 +356,23 @@ api.post("/api/reservation", async (req, res) => {
     guests: b.guests,
     total: b.total,
     paidAt: b.paidAt,
+    simulation: !!b.simulation,
     phone: config.phone,
     email: config.email,
   });
+});
+api.post("/api/cancel-reservation", async (req, res) => {
+  const token = req.body?.token;
+  if (typeof token !== "string" || !/^[a-f0-9]{48}$/.test(token))
+    return res.sendStatus(404);
+  const b = await Booking.findOneAndUpdate(
+    { token, status: "confirmed", paidAt: { $exists: true } },
+    { $set: { status: "cancelRequested", unread: true, canceledAt: new Date(),
+      slots: ["canceled:" + randomBytes(24).toString("hex")], cancelAdminMail: "pending" } },
+  );
+  if (!b) return res.status(409).send("La reserva ya no está disponible para cancelar.");
+  await deliver(b, "cancelAdmin");
+  res.json({status: "cancelRequested"});
 });
 api.post("/api/instructions", async (req, res) => {
   const token = req.body?.token;
@@ -435,26 +478,15 @@ api.post("/api/bookings", async (req, res) => {
       .send("Método no disponible. Puedes enviar una solicitud sin pago.");
   const token = randomBytes(24).toString("hex");
   await expireHolds();
-  const details = { ...q, guestName, email, phone, method };
-  if (method !== "request" && !gatewayReady) {
-    if (await Booking.exists({ slots: { $in: q.slots } }))
-      return res.status(409).send("El horario ya está ocupado.");
-    // A unique non-calendar key keeps the existing slot index without claiming dates.
-    await Booking.create({
-      ...details,
-      slots: ["simulation:" + token],
-      createdAt: new Date(),
-      unread: true,
-      status: "simulated",
-    });
-    return res.status(201).json({ status: "simulated" });
-  }
+  const simulation = method !== "request" && !gatewayReady;
+  const details = { ...q, guestName, email, phone, method, simulation };
   const b = await Booking.create({
     ...details,
     token,
     createdAt: new Date(),
     unread: true,
-    status: method === "request" ? "requested" : "pending",
+    status: method === "request" ? "requested" : simulation ? "prepaid" : "pending",
+    ...(simulation ? {paidAt: new Date(), guestMailStatus: "pending"} : {}),
     mailStatus: "pending",
     ...(method === "request"
       ? {
@@ -465,7 +497,7 @@ api.post("/api/bookings", async (req, res) => {
       : {}),
   });
   let redirect;
-  if (method !== "request") {
+  if (method !== "request" && !simulation) {
     try {
       const payment = await checkout(token, q.total, method);
       await Booking.updateOne(
@@ -497,7 +529,8 @@ api.post("/api/bookings", async (req, res) => {
     )
     .catch(() => console.error("No se pudo actualizar el aviso de correo"));
   const guestMailStatus =
-    method === "request" ? await emailInstructions(b._id) : undefined;
+    method === "request" ? await emailInstructions(b._id) :
+    simulation ? await deliver(b, "prepaid") : undefined;
   res.status(201).json({
     redirect,
     status: b.status,
@@ -594,9 +627,12 @@ api.get("/api/notifications", async (req, res) => {
 
 api.post("/api/resend", async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.body.id)) return res.sendStatus(400);
-  const status = await emailInstructions(
-    new mongoose.Types.ObjectId(req.body.id),
+  const id = new mongoose.Types.ObjectId(req.body.id);
+  const prepaid = await Booking.findOneAndUpdate(
+    {_id: id, status: "prepaid", guestMailStatus: {$in: ["failed", "unconfigured"]}},
+    {$set: {guestMailStatus: "pending"}},
   );
+  const status = prepaid ? await deliver(prepaid, "prepaid") : await emailInstructions(id);
   if (status !== "sent")
     return res
       .status(409)
@@ -625,6 +661,26 @@ api.post("/api/resend-confirmation", async (req, res) => {
       .send("La confirmación no está disponible o ya se está enviando.");
   res.json({ mail: await sendConfirmation(b._id) });
 });
+api.post("/api/booking-message", async (req, res) => {
+  const { id, subject, message } = req.body;
+  if (!mongoose.isObjectIdOrHexString(id) || typeof subject !== "string" ||
+      !subject.trim() || subject.length > 150 || /[\r\n]/.test(subject) || typeof message !== "string")
+    return res.status(400).send("Revisa el asunto y el mensaje.");
+  const b = await Booking.findOne({_id: id, status: {$ne: "simulated"}});
+  if (!b?.email) return res.sendStatus(404);
+  res.json({mail: await deliver(b, "personal", {subject: subject.trim(), message})});
+});
+api.post("/api/confirm-cancellation", async (req, res) => {
+  const {id} = req.body;
+  if (!mongoose.isObjectIdOrHexString(id)) return res.sendStatus(400);
+  const b = await Booking.findOneAndUpdate(
+    {_id: id, $or: [{status: "cancelRequested"},
+      {status: "canceled", cancelGuestMail: {$in: ["failed", "unconfigured"]}}]},
+    {$set: {status: "canceled", unread: false, cancellationConfirmedAt: new Date(), cancelGuestMail: "pending"}},
+  );
+  if (!b) return res.status(409).send("Esta cancelación ya se ha gestionado.");
+  res.json({mail: await deliver(b, "cancelGuest")});
+});
 api.post("/api/review", async (req, res) => {
   const { id, confirm } = req.body;
   if (!mongoose.isObjectIdOrHexString(id) || typeof confirm !== "boolean")
@@ -636,11 +692,16 @@ api.post("/api/review", async (req, res) => {
     );
     return res.sendStatus(result.matchedCount ? 200 : 404);
   }
-  // Only one administrator can transition this hold and send the first confirmation.
+  const hold = await Booking.findById(id);
+  if (!hold || !["requested","prepaid"].includes(hold.status!))
+    return res.status(409).send("La prerreserva ha cambiado.");
+  const online = hold.status === "prepaid";
+  if (!online && !["Bizum", "Transferencia", "Otro"].includes(req.body.manualMethod))
+    return res.status(400).send("Indica la forma de pago.");
   const b = await Booking.findOneAndUpdate(
     {
       _id: id,
-      status: "requested",
+      status: hold.status,
       $or: [
         { expiresAt: { $gt: new Date() } },
         { expiresAt: { $exists: false } },
@@ -650,7 +711,8 @@ api.post("/api/review", async (req, res) => {
       $set: {
         unread: false,
         status: "confirmed",
-        paidAt: new Date(),
+        paidAt: hold.paidAt || new Date(),
+        ...(online ? { returnToken: hold.token } : { manualMethod: req.body.manualMethod }),
         token: randomBytes(24).toString("hex"),
         confirmationMailStatus: "pending",
       },
@@ -664,7 +726,7 @@ api.post("/api/cancel", async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.body.id)) return res.sendStatus(400);
   const canceled = await Booking.findOneAndDelete({
     _id: req.body.id,
-    status: { $nin: ["paid", "pending"] },
+    $or: [{simulation: true}, {status: "simulated"}, {status: {$in: ["requested","confirmed"]}, method: "request"}],
   });
   if (!canceled)
     return res
@@ -695,7 +757,7 @@ api.use(((err, req, res, next) => {
   res.status(500).send("No se pudo completar la operación.");
 }) as express.ErrorRequestHandler);
 server.removeAllListeners("request").on("request", api);
-console.log("API http://127.0.0.1:3100");
+if (process.env.NODE_ENV !== "test") console.log("API http://127.0.0.1:3100");
 let closing = false;
 async function shutdown() {
   if (closing) return;

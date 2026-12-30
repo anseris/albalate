@@ -1,3 +1,5 @@
+import { RichEditor } from "./rich-editor";
+import { validRich } from "../../../../back/src/models/rich";
 import { isVideo } from "../media";
 import { PaymentList } from "./payment-list";
 import { guestCounts } from "../../../../back/src/models/pricing";
@@ -9,7 +11,7 @@ import { api, deadline } from "../core/api";
 
 @Component({
   selector: "admin-page",
-  imports: [FormsModule, NgTemplateOutlet, PaymentList],
+  imports: [FormsModule, NgTemplateOutlet, PaymentList, RichEditor],
   templateUrl: "./admin.html",
   styleUrl: "./admin.scss",
 })
@@ -51,6 +53,9 @@ export class AdminPage {
     }
   }
   deadline = deadline;
+  confirmationDeadline(paidAt: string) {
+    return deadline(new Date(Date.parse(paidAt) + 12 * 3600000).toISOString());
+  }
   async resend(id: string) {
     this.busy.set(true);
     this.error.set("");
@@ -58,7 +63,7 @@ export class AdminPage {
     try {
       await api("resend", { id });
       await this.updateBookings();
-      this.notice.set("Instrucciones enviadas.");
+      this.notice.set("Correo de prerreserva enviado.");
     } catch (e: any) {
       this.handleFailure(e);
     } finally {
@@ -96,6 +101,39 @@ export class AdminPage {
         "La reserva está confirmada, pero el correo no se ha enviado. Puedes reenviarlo desde la ficha.",
       );
   }
+  manualMethods: Record<string,string> = {};
+  composer = {id: "", subject: "", message: ""};
+  compose(id = "") {
+    this.composer = {id, subject: "", message: ""};
+    this.error.set("");
+    this.notice.set("");
+  }
+  async sendBookingMail(id: string, cancellation = false) {
+    if (this.busy()) return;
+    if (cancellation && !window.confirm("¿Has gestionado el reembolso? Se enviará al huésped la confirmación con un plazo de devolución de 48 a 72 horas. Este botón no realiza el reembolso.")) return;
+    if (!cancellation && (!this.composer.subject.trim() || !validRich(this.composer.message,4000))) {
+      this.error.set("Escribe un asunto y un mensaje de hasta 4000 caracteres.");
+      return;
+    }
+    this.busy.set(true);
+    this.error.set("");
+    this.notice.set("");
+    try {
+      const {mail} = cancellation ? await api("confirm-cancellation",{id}) :
+        await api("booking-message",this.composer);
+      if (mail === "sent") {
+        if (!cancellation) this.compose();
+        this.notice.set(cancellation ? "Cancelación confirmada y correo enviado." : "Correo enviado al titular.");
+      } else {
+        this.error.set((cancellation ? "Cancelación confirmada. " : "") + "No se pudo enviar el correo. Revisa la configuración y vuelve a intentarlo.");
+      }
+      await this.updateBookings();
+    } catch (e: any) {
+      this.handleFailure(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
   async review(id: string, confirm = false) {
     if (
       confirm &&
@@ -108,7 +146,7 @@ export class AdminPage {
     try {
       this.error.set("");
       this.notice.set("");
-      const response = await api("review", { id, confirm });
+      const response = await api("review", { id, confirm, manualMethod: this.manualMethods[id] });
       if (confirm) this.confirmationNotice(response.mail);
       await this.updateBookings();
     } catch (e: any) {
@@ -142,6 +180,7 @@ export class AdminPage {
     "Reservas",
     "Pagos",
     "Listado de pagos",
+    "Condiciones de cancelación",
   ];
   tab = 0;
   busy = signal(false);
@@ -371,6 +410,26 @@ export class AdminPage {
     });
   }
   async save() {
+    const d = this.draft;
+    const sections = [[d.subtitle], d.stays.flatMap((r: any) => [r.description, r.detail]),
+      d.rooms.map((r: any) => r.description), d.places.flatMap((r: any) => [r.description, r.detail])];
+    const invalid = sections.findIndex(fields => fields.some((v: string) => !validRich(v)));
+    if (invalid >= 0) {
+      this.select(invalid);
+      this.error.set("Completa las descripciones con un máximo de 2000 caracteres por campo.");
+      return;
+    }
+    if (!d.cancellationMessage.trim() || d.cancellationMessage.length > 100 ||
+        !validRich(d.cancellationPolicy, 4000)) {
+      this.select(9);
+      this.error.set("Completa el mensaje principal (máximo 100 caracteres) y las condiciones (máximo 4000).");
+      return;
+    }
+    if (!validRich(d.instructions.notes, 4000, true)) {
+      this.select(7);
+      this.error.set("Las indicaciones de pago admiten hasta 4000 caracteres.");
+      return;
+    }
     const inst = this.draft.instructions;
     if (
       !Number.isInteger(inst.days) ||

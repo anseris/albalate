@@ -1,6 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initial, quote, valid, normalize } from "./src/models/site.js";
+import { richPrefix } from "./src/models/rich.js";
+test("texto enriquecido con formato limitado y longitud visible", () => {
+  const check = (html: string) => valid({ ...initial, subtitle: richPrefix + html });
+  assert.ok(check("<p><strong>Casa</strong></p><ul><li>Piscina</li></ul>"));
+  assert.ok(check("<p>" + "a".repeat(2000) + "</p>"));
+  assert.ok(!check("<p>" + "a".repeat(2001) + "</p>"));
+  assert.ok(!check("<p><br></p>"));
+  assert.ok(!check('<p style="display:none">Texto</p>'));
+});
+test("condiciones de cancelación en páginas antiguas y editadas", () => {
+  const { cancellationPolicy, cancellationMessage, ...old } = initial;
+  assert.equal(normalize(old).cancellationMessage, "Con cancelación gratuita");
+  assert.ok(valid({ ...old, cancellationPolicy, cancellationMessage: "Consulta las condiciones" }));
+  assert.ok(!valid({ ...initial, cancellationMessage: " " }));
+  assert.ok(!valid({ ...initial, cancellationMessage: "a".repeat(101) }));
+  assert.equal(normalize(old).cancellationPolicy, cancellationPolicy);
+  const edited = normalize({ ...old, cancellationPolicy: "Plazos\nReembolsos" });
+  assert.equal(edited.cancellationPolicy, "Plazos\nReembolsos");
+  assert.ok(valid(edited));
+  assert.ok(!valid({ ...edited, cancellationPolicy: "  " }));
+  assert.ok(!valid({ ...edited, cancellationPolicy: "a".repeat(4001) }));
+});
 test("temporadas completas sin solapamiento", () => {
   assert.ok(valid(initial));
   assert.ok(

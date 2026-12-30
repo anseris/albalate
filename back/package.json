@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "mail:verify": "tsx src/verify-mail.ts",
-    "test": "tsx --test test.ts"
+    "test": "tsx --test test.ts",
+    "test:bookings": "npm run build && node booking-flow.test.mjs --simulation && node booking-flow.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

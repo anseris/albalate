@@ -1,4 +1,4 @@
-﻿# Casa Sierra · Albalate de Zorita
+# Casa Sierra · Albalate de Zorita
 
 Angular 21, Express 5, TypeScript y MongoDB. Probado con Node 22.13 y npm 11. Abre dos terminales de PowerShell desde la raíz. Si ya están instaladas las dependencias, omite npm ci.
 
@@ -51,7 +51,7 @@ Añade las variables necesarias a back/.env y reinicia el backend. No compartas 
 
 El puerto 587 usa STARTTLS y el 465 TLS directo. El correo se envía al administrador al recibir la solicitud, también si se inicia un pago. Si falla, la solicitud permanece en Reservas con su estado de envío.
 
-Los pagos están desactivados de inicio. Configura PUBLIC_URL con el origen HTTPS público de la web sin barra final y MOLLIE_API_KEY con la clave de prueba de Mollie. La web debe reenviar /api al backend, incluido el POST de Mollie a /api/payments/:token. Activa los métodos contratados en Mollie y en Administrador → Pagos. Verifica los métodos en pruebas antes de cambiar a la clave real. Bizum requiere activación comercial con el banco y Mollie. Mientras falte la configuración de pasarela, Tarifas no cambia y los métodos activos en Pagos funcionan en modo simulación. Los pagos de prueba aprobados generan un aviso en Reservas sin ocupar fechas, cobrar ni enviar correos. Los rechazados o cancelados no se registran. El formulario sin pago sigue generando solicitudes reales.
+Los pagos están desactivados de inicio. Configura PUBLIC_URL con el origen HTTPS público de la web sin barra final y MOLLIE_API_KEY con la clave de prueba de Mollie. La web debe reenviar /api al backend, incluido el POST de Mollie a /api/payments/:token. Activa los métodos contratados en Mollie y en Administrador → Pagos. Verifica los métodos en pruebas antes de cambiar a la clave real. Bizum requiere activación comercial con el banco y Mollie. Mientras falte la configuración de pasarela, Tarifas no cambia y los métodos activos en Pagos funcionan en modo simulación. Los pagos de prueba aprobados bloquean las fechas en amarillo y envían correos de prerreserva sin efectuar un cobro. Se identifican como simulaciones y se excluyen del total cobrado. En Reservas puedes confirmarlos o eliminar la prueba para liberar las fechas. Los rechazados o cancelados no se registran. El formulario sin pago sigue generando solicitudes reales.
 
 La pasarela aloja el cobro. El backend consulta el estado y valida importe, divisa y referencia antes de confirmar. Los pagos pendientes bloquean las fechas hasta recibir el resultado. Un rechazo, cancelación o caducidad verificados liberan las fechas. No se gestionan devoluciones desde el panel.
 
