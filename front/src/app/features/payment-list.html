@@ -1,0 +1,91 @@
+@let result=report;
+<div class="totals">
+  <div>
+    Total de reservas<strong>{{euros(result.paid+result.pending)}}</strong>
+  </div>
+  <div>Cobrado<strong>{{euros(result.paid)}}</strong></div>
+  <div>Pendiente<strong>{{euros(result.pending)}}</strong></div>
+</div>
+<div class="filters">
+  <label
+    >Buscar<input
+      type="search"
+      placeholder="Referencia, nombre, email o teléfono"
+      [(ngModel)]="filters.search"
+  /></label>
+  <label
+    >Estado<select [(ngModel)]="filters.state">
+      <option value="">Todos</option>
+      <option>Pagada</option>
+      <option>Pendiente</option>
+      <option>Sin registro</option>
+    </select></label
+  >
+  <label
+    >Método<select [(ngModel)]="filters.method">
+      <option value="">Todos</option>
+      <option>Manual</option>
+      <option>Tarjeta</option>
+      <option>Bizum</option>
+      <option>Sin indicar</option>
+    </select></label
+  >
+  <label>Entrada desde<input type="date" [(ngModel)]="filters.from" /></label>
+  <label>Entrada hasta<input type="date" [(ngModel)]="filters.to" /></label>
+  <button (click)="clear()">Limpiar filtros</button>
+</div>
+@if(filters.from && filters.to && filters.from > filters.to){
+<p role="alert">La fecha final debe ser igual o posterior a la inicial.</p>
+}
+<p>
+  {{result.rows.length}} {{result.rows.length===1?'reserva':'reservas'}} · Pulsa
+  la referencia para abrir la ficha.
+</p>
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Reserva</th>
+        <th>Huésped</th>
+        <th>Estancia</th>
+        <th>Método</th>
+        <th>Estado</th>
+        <th>Fecha de pago</th>
+        <th>Importe</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for(row of result.rows;track row.b._id){
+      <tr>
+        <td><button (click)="show.emit(row.b._id)">{{row.ref}}</button></td>
+        <td>{{row.b.guestName||'—'}}<small>{{row.b.email}}</small></td>
+        <td>
+          {{date(row.b.day)}}<small
+            >{{row.b.mode==='hour'?row.b.hour+':00 · '+row.b.duration+'
+            h':row.b.end?'Hasta '+date(row.b.end):'Casa entera'}} ·
+            {{row.b.guests}} pers.</small
+          >
+        </td>
+        <td>{{row.method}}</td>
+        <td><span [class.paid]="row.state==='Pagada'">{{row.state}}</span></td>
+        <td>{{row.b.paidAt?paidDate(row.b.paidAt):'—'}}</td>
+        <td>{{euros(row.cents)}}</td>
+      </tr>
+      }@empty{
+      <tr>
+        <td colspan="7">No hay reservas con estos filtros.</td>
+      </tr>
+      }
+    </tbody>
+    <tfoot>
+      <tr>
+        <th colspan="6">Total cobrado y pendiente</th>
+        <th>{{euros(result.paid+result.pending)}}</th>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+<small
+  >Se excluyen simulaciones y prerreservas caducadas. Las reservas antiguas sin
+  registro de pago no se suman a los importes.</small
+>

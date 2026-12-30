@@ -1,0 +1,526 @@
+<div class="panel">
+  <aside>
+    <h3>Administración</h3>
+    <div class="menu">
+      @for(item of menu;track item){
+      <button [class.active]="tab===$index" (click)="select($index)">
+        {{item}} @if($index===6&&unread){<strong class="badge"
+          >{{unread}}</strong
+        >}
+      </button>
+      }
+    </div>
+  </aside>
+  <section>
+    <div class="eyebrow">{{draft.name}}</div>
+    <h2>{{menu[tab]}}</h2>
+    @if(unread&&tab!==6){<button class="alert-booking" (click)="select(6)">
+      {{unread}} {{unread===1?'reserva sin leer':'reservas sin leer'}} · Ver
+      reservas →</button
+    >} @if(reauth()){
+    <form class="box" (ngSubmit)="reconnect()">
+      <strong class="full"
+        >Vuelve a identificarte como administrador. Tus cambios siguen
+        aquí.</strong
+      >
+      <label
+        >Correo<input type="email" name="email" [(ngModel)]="email" required
+      /></label>
+      <label
+        >Contraseña<input
+          type="password"
+          name="password"
+          [(ngModel)]="password"
+          required
+      /></label>
+      <button class="primary" [disabled]="busy()">
+        {{retrySave?'Entrar y guardar':'Recuperar sesión'}}
+      </button>
+    </form>
+    } @else if(tab!==6&&tab!==8){
+    <div class="actions">
+      @if(dirty){<button (click)="reset()" [disabled]="busy()">
+        Descartar cambios</button
+      >}
+      <button class="primary" [disabled]="!dirty||busy()" (click)="save()">
+        {{busy()?'Guardando…':'Guardar cambios'}}
+      </button>
+    </div>
+    } @if(error()){
+    <p role="alert">{{error()}}</p>
+    } @if(notice()&&!dirty){
+    <p role="status">{{notice()}}</p>
+    } @switch(tab){ @case(0){
+    <div class="box">
+      <label>Nombre de la casa<input [(ngModel)]="draft.name" /></label>
+      <label>Localidad<input [(ngModel)]="draft.location" /></label>
+      <label>Título de portada<input [(ngModel)]="draft.title" /></label>
+      <label
+        >Descripción<textarea [(ngModel)]="draft.subtitle"></textarea>
+      </label>
+      <label
+        >Capacidad máxima<input
+          type="number"
+          min="1"
+          max="100"
+          [(ngModel)]="draft.capacity"
+      /></label>
+      <label>Pie de página<input [(ngModel)]="draft.footer" /></label>
+      <ng-container
+        *ngTemplateOutlet="gallery;context:{$implicit:draft.covers}"
+      />
+    </div>
+    } @case(1){
+    <p>
+      Las modalidades desactivadas seguirán visibles con el sello «No
+      disponible». Mantén al menos una activa y pulsa Guardar cambios.
+    </p>
+    @for(stay of draft.stays;track stay.mode){
+    <div class="box stay-editor">
+      <div class="full stay-head">
+        <strong
+          >{{stay.mode==='day'?'Alojamiento entero':'Alojamiento por
+          horas'}}</strong
+        ><label class="availability"
+          ><input
+            type="checkbox"
+            role="switch"
+            [attr.aria-label]="'Disponibilidad de '+stay.name"
+            [(ngModel)]="draft.rentals[stay.mode]"
+          />{{draft.rentals[stay.mode]?'Disponible':'No disponible'}}</label
+        >
+      </div>
+      <label class="full">Nombre<input [(ngModel)]="stay.name" /></label>
+      <label class="full"
+        >Descripción corta<textarea
+          class="short"
+          [(ngModel)]="stay.description"
+        ></textarea>
+      </label>
+      <label class="full"
+        >Descripción<textarea [(ngModel)]="stay.detail"></textarea>
+      </label>
+      @for(key of ['included','excluded'];track key){
+      <div class="stay-items">
+        <strong>{{$first?'Incluye':'No incluye'}}</strong>
+        @for(item of stay[key];track $index){
+        <div class="date">
+          <input
+            [attr.aria-label]="key==='included'?'Incluye':'No incluye'"
+            [(ngModel)]="stay[key][$index]"
+          />
+          <button class="danger" (click)="stay[key].splice($index,1)">
+            Quitar
+          </button>
+        </div>
+        }
+        <button class="extra" (click)="stay[key].push('')">
+          + Añadir elemento
+        </button>
+      </div>
+      }
+      <ng-container
+        *ngTemplateOutlet="gallery;context:{$implicit:stay.images}"
+      />
+    </div>
+    } } @case(5){
+    <div class="box">
+      <label
+        >Título de la sección<input [(ngModel)]="draft.contactTitle"
+      /></label>
+      <label
+        >Correo electrónico<input type="email" [(ngModel)]="draft.email"
+      /></label>
+      <label
+        >WhatsApp con prefijo internacional<input
+          placeholder="+34…"
+          [(ngModel)]="draft.phone"
+      /></label>
+      <label
+        >Dirección o coordenadas del mapa<input [(ngModel)]="draft.destination"
+      /></label>
+    </div>
+
+    } @case(8){<payment-list
+      [bookings]="bookings"
+      (show)="openBooking($event)"
+    />} @case(7){
+
+    <h3>Prerreservas por formulario</h3>
+    <div class="box">
+      <label class="full"
+        >Plazo para pagar (días)<input
+          type="number"
+          min="1"
+          max="365"
+          [(ngModel)]="draft.instructions.days"
+      /></label>
+      <label
+        >Teléfono de Bizum<input
+          type="tel"
+          [(ngModel)]="draft.instructions.bizum"
+      /></label>
+      <label
+        >Cuenta de transferencia (IBAN)<input
+          [(ngModel)]="draft.instructions.iban"
+      /></label>
+      <label class="full"
+        >Indicaciones de pago<textarea
+          maxlength="4000"
+          [(ngModel)]="draft.instructions.notes"
+        ></textarea>
+      </label>
+      <small class="full"
+        >El plazo solo afecta a nuevas prerreservas. Los datos e indicaciones se
+        consultan desde el enlace privado del correo.</small
+      >
+      @if(draft.instructions.iban.startsWith('ES00')||draft.instructions.bizum==='000
+      000 000'){
+      <p class="full" role="alert">
+        Sustituye los datos de ejemplo antes de aceptar pagos.
+      </p>
+      }
+    </div>
+    <h3>Pagos en línea</h3>
+    <div class="box payment-settings">
+      <label class="full"
+        ><input
+          type="checkbox"
+          [ngModel]="draft.payments.enabled"
+          (ngModelChange)="togglePayments($event)"
+        />Activar pagos en línea</label
+      >
+      <label
+        ><input
+          type="checkbox"
+          [disabled]="!draft.payments.enabled"
+          [(ngModel)]="draft.payments.card"
+        />Tarjeta</label
+      >
+      <label
+        ><input
+          type="checkbox"
+          [disabled]="!draft.payments.enabled"
+          [(ngModel)]="draft.payments.bizum"
+        />Bizum</label
+      >
+      <small class="full"
+        >El formulario sin pago siempre está disponible. Las solicitudes
+        bloquean las fechas hasta el vencimiento, la confirmación o la
+        cancelación.</small
+      >
+      @if(!gatewayReady){
+      <p class="full">
+        Modo simulación. Al activar los pagos, los métodos seleccionados
+        permitirán simular pagos aprobados y rechazados. Las pruebas aprobadas
+        aparecen en Reservas sin bloquear las fechas. No se realizan cobros ni
+        se envían correos de prueba.
+      </p>
+      }
+    </div>
+    } @case(6){ @if(!mailReady){
+    <p>
+      Falta configurar el correo SMTP. Las solicitudes se reciben en este panel.
+    </p>
+    } @for(b of bookings;track b._id){
+    <div class="box" [id]="'booking-'+b._id" [class.focused]="b._id===focused">
+      <div>
+        <strong
+          >{{b.day.split('-').reverse().join('/')}} · {{b.hour}}:00</strong
+        >
+
+        @if(b.unread){<span class="badge">Nueva</span>}
+        <p>
+          {{b.status==='expired'?'Prerreserva
+          caducada':b.status==='simulated'?'SIMULACIÓN · Sin cargo ni
+          reserva':b.status==='requested'?'Solicitud
+          pendiente':b.status==='pending'?'Pago
+          pendiente':b.status==='paid'?'Pagada y confirmada':'Confirmada'}}
+          {{b.method==='card'?'· Tarjeta':b.method==='bizum'?'· Bizum':''}}
+        </p>
+
+        <small>Referencia {{b._id.slice(-8).toUpperCase()}}</small>
+        @if(b.paidAt){<small>Pago registrado el {{deadline(b.paidAt)}}</small>}
+        @if(b.confirmationMailStatus){
+        <small
+          >Correo de confirmación ·
+          {{b.confirmationMailStatus==='sent'?'Enviado':b.confirmationMailStatus==='pending'?'Enviando…':'No
+          enviado'}}</small
+        >
+        } @if(b.expiresAt&&b.status==='requested'){
+        <p>Pago pendiente hasta el {{deadline(b.expiresAt)}} (Madrid)</p>
+        <small
+          >Correo al huésped ·
+          {{b.guestMailStatus==='sent'?'Enviado':b.guestMailStatus==='failed'?'Error
+          de envío':b.guestMailStatus==='unconfigured'?'Sin
+          configurar':'Pendiente'}}</small
+        >
+        } @if(b.phone){<a [href]="'tel:'+b.phone">{{b.phone}}</a>}
+        @if(b.mailStatus){<small
+          >Correo al administrador ·
+          {{b.mailStatus==='sent'?'Enviado':b.mailStatus==='failed'?'Error de
+          envío':b.mailStatus==='unconfigured'?'Sin
+          configurar':'Pendiente'}}</small
+        >} @if(b.guestName){
+        <p>{{b.guestName}}</p>
+        }
+        <p>{{b.email}}</p>
+        {{b.mode==='hour'?b.duration+' h':b.mode==='week'?'Semana hasta
+        '+b.end.split('-').reverse().join('/'):b.mode==='day'?'Hasta
+        '+b.end.split('-').reverse().join('/'):'Fin de semana'}} · {{b.guests}}
+        pers. · {{b.total}} €
+      </div>
+      <div class="booking-actions">
+        @if(b.status==='confirmed'&&b.paidAt){<button
+          [disabled]="busy()||!mailReady||b.confirmationMailStatus==='pending'"
+          (click)="resendConfirmation(b._id)"
+        >
+          Reenviar confirmación</button
+        >} @if(b.unread){<button [disabled]="busy()" (click)="review(b._id)">
+          Marcar como leída</button
+        >} @if(b.status==='requested'){<button
+          class="primary"
+          [disabled]="busy()"
+          (click)="review(b._id,true)"
+        >
+          Registrar pago y confirmar</button
+        >} @if(b.status==='requested'&&b.expiresAt){<button
+          [disabled]="busy()||!mailReady"
+          (click)="resend(b._id)"
+        >
+          Reenviar instrucciones</button
+        >} @if(b.status!=='pending'&&b.status!=='paid'&&b.status!=='expired'){
+        <button
+          class="danger"
+          [disabled]="busy()"
+          (click)="cancel(b._id,b.status==='simulated')"
+        >
+          {{b.status==='simulated'?'Eliminar prueba':'Cancelar reserva'}}</button
+        >}
+      </div>
+    </div>
+    }@empty{
+    <p class="box">Todavía no hay reservas.</p>
+    }} @default{
+    <label
+      >Título de la sección<input
+        [(ngModel)]="draft[tab===2?'roomsTitle':tab===3?'placesTitle':'ratesTitle']"
+    /></label>
+    @if(tab===4){
+
+    <div class="box">
+      <label
+        >Festivos para todas las temporadas<input #holiday type="date"
+      /></label>
+      <button
+        (click)="holiday.value && !draft.holidays.includes(holiday.value) && draft.holidays.push(holiday.value);holiday.value=''"
+      >
+        + Añadir festivo
+      </button>
+      @for(d of draft.holidays;track d){<button
+        class="danger"
+        (click)="draft.holidays.splice($index,1)"
+      >
+        {{d.split('-').reverse().join('/')}} · Quitar</button
+      >}
+    </div>
+
+    <p>
+      Activa o desactiva las modalidades en
+      <button class="inline-link" (click)="select(1)">Tipo de estancia</button>.
+    </p>
+    <h3>Temporadas</h3>
+    <p>
+      Las fechas se repiten cada año. Cubre cada día una vez, incluido el 29 de
+      febrero. Indica el precio total del grupo. Los festivos usan la tarifa de
+      fin de semana.
+    </p>
+    } @else{
+    <p>La primera foto se muestra en la tarjeta.</p>
+    } @for(r of list;track r){
+    <div class="box" [class.season]="tab===4">
+      <label>Nombre<input [(ngModel)]="r.name" /></label>
+      @if(tab===4){ @for(key of ['start','end'];track key){
+      <div>
+        <strong>{{$first?'Desde':'Hasta'}}</strong>
+        <div class="date">
+          <select
+            aria-label="Día"
+            [ngModel]="r[key]%100"
+            (ngModelChange)="r[key]=monthOf(r[key])*100+$event"
+          >
+            @for(d of daysIn(monthOf(r[key]));track d){
+            <option [ngValue]="d">{{d}}</option>
+            }
+          </select>
+          <select
+            aria-label="Mes"
+            [ngModel]="monthOf(r[key])"
+            (ngModelChange)="changeMonth(r,key,$event)"
+          >
+            @for(m of months;track m){
+            <option [ngValue]="$index+1">{{m}}</option>
+            }
+          </select>
+        </div>
+      </div>
+      }
+
+      <div class="full">
+        <h4>Precios</h4>
+        @for(type of rentalTypes;track type.key){ @if(draft.rentals[type.key]){
+        <details open class="tier">
+          <summary>{{type.label}} · € / {{type.unit}}</summary>
+          <div class="price-row">
+            <strong>Huéspedes</strong><strong>Fin de semana</strong
+            ><strong>Entre semana</strong>
+          </div>
+          @for(n of counts;track n;let guestIndex=$index){
+          <div class="price-row">
+            <span>{{n}}</span>
+            @for(period of ['weekend','weekday'];track period){
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              max="100000"
+              placeholder="€"
+              [attr.aria-label]="type.label+' · '+n+' huéspedes · '+($first?'fin de semana':'entre semana')"
+              [(ngModel)]="r[type.key][period][guestIndex]"
+            />
+            }
+          </div>
+          }
+        </details>
+        } } @if(draft.rentals.day){
+        <h4>Descuentos</h4>
+        <small
+          >Se aplica el mayor porcentaje alcanzado según la duración total, solo
+          sobre los días de esta temporada.</small
+        >
+        @for(t of r.discounts;track t){
+        <div class="discount-row">
+          <label
+            >A partir de (días)<input
+              type="number"
+              min="1"
+              max="366"
+              [(ngModel)]="t.days"
+          /></label>
+          <label
+            >Descuento (%)<input
+              type="number"
+              min="0.01"
+              step="0.01"
+              max="100"
+              [(ngModel)]="t.percent"
+          /></label>
+          <button class="danger" (click)="r.discounts.splice($index,1)">
+            Quitar
+          </button>
+        </div>
+        }
+        <button
+          class="extra"
+          (click)="r.discounts.push({days:null,percent:null})"
+        >
+          + Añadir descuento
+        </button>
+        }
+      </div>
+      }@else{
+      <label
+        >{{tab===2?'Descripción':'Descripción corta'}}<textarea
+          [(ngModel)]="r.description"
+        ></textarea>
+      </label>
+      @if(tab===2){
+      <div class="full">
+        <strong>Equipamiento</strong>
+        @for(item of r.equipment;track $index){
+        <div class="date">
+          <input
+            aria-label="Equipamiento"
+            [(ngModel)]="r.equipment[$index]"
+          /><button class="danger" (click)="r.equipment.splice($index,1)">
+            Quitar
+          </button>
+        </div>
+        }
+        <button class="extra" (click)="r.equipment.push('')">
+          + Añadir equipamiento
+        </button>
+      </div>
+      }@else{<label class="full"
+        >Descripción<textarea [(ngModel)]="r.detail"></textarea></label
+      >}
+      <ng-container *ngTemplateOutlet="gallery;context:{$implicit:r.images}" />
+      }
+      <button
+        class="danger"
+        [disabled]="busy()||list.length===1"
+        (click)="remove($index)"
+      >
+        Eliminar
+      </button>
+    </div>
+    }
+    <button
+      class="primary"
+      (click)="tab===4?addRate():list.push({name:'',description:'',images:[],equipment:[],detail:''})"
+    >
+      + Añadir {{tab===2?'estancia':tab===3?'lugar':'temporada'}}
+    </button>
+    }}
+  </section>
+</div>
+
+<ng-template #gallery let-images>
+  <div class="full">
+    <strong>Imágenes y vídeos</strong>
+    <small
+      >Al adjuntar se publica la galería de esta ficha. El primer archivo nuevo
+      será la principal.</small
+    >
+    <div class="previews">
+      @for(src of images;track $index){
+      <div>
+        @if(isVideo(src)){<video [src]="src" controls playsinline preload="metadata"></video>}@else{<img [src]="src" alt="Vista previa" />}
+        @if($first){<small>Principal</small>}@else{<button
+          (click)="feedback.delete(images);images.unshift(images.splice($index,1)[0])"
+        >
+          Hacer principal</button
+        >}
+        <button
+          class="danger"
+          (click)="feedback.delete(images);images.splice($index,1)"
+        >
+          Quitar
+        </button>
+      </div>
+      }
+    </div>
+    <input
+      hidden
+      #files
+      type="file"
+      multiple
+      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+      (change)="attach(files,images)"
+    />
+    <button class="primary" [disabled]="busy()" (click)="files.click()">
+      Adjuntar imágenes o vídeos
+    </button>
+    @if(feedback.get(images)){
+    <p role="status">{{feedback.get(images)}}</p>
+    }
+    <small>Puedes combinar fotos JPG, PNG o WebP y vídeos MP4 (H.264) o WebM de hasta 50 MB por vídeo.</small>
+    <div class="date">
+      <input #link placeholder="Ruta local o URL HTTPS" /><button
+        (click)="feedback.delete(images);link.value.trim() && images.push(link.value.trim());link.value=''"
+      >
+        Añadir URL
+      </button>
+    </div>
+  </div></ng-template
+>

@@ -1,0 +1,649 @@
+<svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="pin" viewBox="0 0 24 24">
+      <path d="M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10Z" />
+      <circle cx="12" cy="10" r="3" />
+    </symbol>
+    <symbol id="cal" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2" />
+    </symbol>
+    <symbol id="person" viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 7 0 0 1 16 0" />
+    </symbol>
+    <symbol id="house" viewBox="0 0 24 24">
+      <path d="M2 11L12 3l10 8M5 9v12h14V9M10 21v-7h4v7" />
+    </symbol>
+  </defs>
+</svg>
+@if(reservationPage){
+<main class="private-page">
+  @if(reservation;as b){
+  <div class="eyebrow">{{b.house}}</div>
+  <h2>Reserva confirmada</h2>
+  <p>Referencia <strong>{{b.reference}}</strong></p>
+  <div class="summary">
+    <strong>{{b.stay}}</strong>
+    <p>
+      {{format(b.day)}} @if(b.mode==='hour'){ · {{b.hour}}:00 –
+      {{b.hour+b.duration}}:00 }@else if(b.end&&b.end!==b.day){ –
+      {{format(b.end)}} }
+    </p>
+    <p>{{b.guests}} huéspedes</p>
+    <strong>Pagado · {{b.total}} €</strong
+    ><small>{{deadline(b.paidAt)}} (Madrid)</small>
+  </div>
+  <h3>Ubicación y contacto</h3>
+  <p>{{b.location}}</p>
+  @if(b.phone){<a [href]="'tel:'+b.phone">{{b.phone}}</a>} @if(b.email){<a
+    [href]="'mailto:'+b.email"
+    >{{b.email}}</a
+  >} }@else{
+  <p>{{error||'Consultando tu reserva…'}}</p>
+  }
+  <a href="/">Volver a la página de la casa</a>
+</main>
+}@else if(instructionsPage){
+<main class="private-page">
+  <div class="eyebrow">Prerreserva</div>
+  <h2>Instrucciones de pago</h2>
+  @if(instructions;as info){
+  <p>
+    Referencia <strong>{{info.reference}}</strong> · Total
+    <strong>{{info.total}} €</strong>
+  </p>
+  <p class="hold-note">
+    Paga antes del {{deadline(info.expiresAt)}} (hora de Madrid) para mantener
+    las fechas.
+  </p>
+  @if(info.bizum==='000 000 000'||info.iban.startsWith('ES00')){
+  <p role="alert">Hay datos de ejemplo. Contacta con la casa antes de pagar.</p>
+  }
+  <h3>Bizum</h3>
+  <p>{{info.bizum}}</p>
+  <h3>Transferencia bancaria</h3>
+  <p>{{info.iban}}</p>
+  <p class="detail">{{info.notes}}</p>
+  <p>La reserva se confirmará tras verificar la recepción del pago.</p>
+  }@else{
+  <p>{{error||'Comprobando el enlace…'}}</p>
+  }
+  <a href="/">Volver a la página de la casa</a>
+</main>
+}@else if(s){ @if(user?.admin){
+<div class="switcher" [class.pinned]="!adminPage">
+  <a href="/" [class.current]="!adminPage">Vista pública</a
+  ><a href="/admin" [class.current]="adminPage">Administrador</a>
+  <button (click)="send('logout',{},'')">Cerrar sesión</button>
+</div>
+} @if(adminPage){ @if(user?.admin){<admin-page
+  [site]="s"
+  [bookings]="bookings"
+  [gatewayReady]="gatewayReady"
+  [mailReady]="mailReady"
+/>} @else{
+<main class="admin-login">
+  <div class="login-cover">
+    @if(isVideo(s.covers[0])){<video [src]="s.covers[0]" playsinline [muted]="true" autoplay loop></video>}@else{<img [src]="s.covers[0]" alt="" />}
+    <div>
+      <h1>{{s.name}}</h1>
+      {{s.location}}
+    </div>
+  </div>
+  <form (ngSubmit)="send('auth',{email,password},'')">
+    <div class="eyebrow">Administración</div>
+    <h2>Iniciar sesión</h2>
+    <label
+      >Correo electrónico<input
+        type="email"
+        name="email"
+        required
+        autocomplete="username"
+        [(ngModel)]="email"
+    /></label>
+    <label
+      >Contraseña<input
+        type="password"
+        name="password"
+        required
+        autocomplete="current-password"
+        [(ngModel)]="password"
+    /></label>
+    @if(error){
+    <p role="alert">{{error}}</p>
+    }
+    <button class="primary" [disabled]="saving||!email||!password">
+      {{saving?'Entrando…':'Entrar al panel'}}
+    </button>
+    <a href="/">← Volver a la vista pública</a>
+  </form>
+</main>
+} }@else{
+<header>
+  <a class="brand" href="#"
+    ><svg viewBox="0 0 54 38">
+      <path d="M1 33L21 5l19 28M24 24l10-14 19 23M10 33l11-15 10 15M2 33h50" />
+      <circle cx="43" cy="6" r="4" fill="#c08047" stroke="none" /></svg
+    >{{s.name}}</a
+  >
+  <nav>
+    <a href="#estancia">Tipo de estancia</a><a href="#casa">La casa</a
+    ><a href="#entorno">Entorno</a><a href="#tarifas">Tarifas</a
+    ><a href="#contacto">Contacto</a>
+  </nav>
+  <button class="primary" (click)="open('calendar')">
+    <svg><use href="#cal" /></svg>Reservar
+  </button>
+</header>
+<main>
+  <section class="hero">
+    @if(isVideo(photos[slide])){<video [src]="photos[slide]" playsinline [muted]="true" autoplay loop></video>}@else{<img [src]="photos[slide]" alt="Casa rural" />}
+    <div class="copy">
+      <div class="location">
+        <svg><use href="#pin" /></svg>{{s.location}}
+      </div>
+      <h1>{{s.title}}</h1>
+      <p>{{s.subtitle}}</p>
+      <button class="discover" (click)="open('gallery')">
+        Ver galería <span>↗</span>
+      </button>
+    </div>
+    @if(photos.length>1){
+    <div class="dots">
+      @for(pic of photos;track $index){<button
+        [class.on]="slide===$index"
+        [attr.aria-label]="'Archivo '+($index+1)"
+        (click)="slide=$index"
+      ></button
+      >}
+    </div>
+    <div class="slides">
+      <button
+        aria-label="Anterior"
+        (click)="slide=(slide+photos.length-1)%photos.length"
+      >
+        ‹</button
+      ><button aria-label="Siguiente" (click)="slide=(slide+1)%photos.length">
+        ›
+      </button>
+    </div>
+    }
+  </section>
+  <div class="bar">
+    <label
+      ><svg><use href="#house" /></svg>
+      <div>
+        Tipo de estancia<select
+          [(ngModel)]="mode"
+          (ngModelChange)="day='';end='';error=''"
+        >
+          @if(s.rentals.day){
+          <option value="day">Por días · casa entera</option>
+          } @if(s.rentals.hour){
+          <option value="hour">Por horas</option>
+          }
+        </select>
+      </div></label
+    >
+    <button (click)="open('calendar')">
+      <svg><use href="#cal" /></svg>
+      <div>
+        Fecha<small
+          >{{day?format(day):'Selecciona fecha'}}{{end?' –
+          '+format(end):''}}</small
+        >
+      </div>
+    </button>
+    <label
+      ><svg><use href="#person" /></svg>
+      <div>
+        Huéspedes<select [(ngModel)]="guests">
+          @for(x of people;track $index){
+          <option [ngValue]="x">{{x}} {{x===1?"huésped":"huéspedes"}}</option>
+          }
+        </select>
+      </div></label
+    >
+    <button class="primary" (click)="open('calendar')">
+      Ver disponibilidad <span>→</span>
+    </button>
+  </div>
+
+  <section id="estancia" class="block">
+    <div class="eyebrow">Planifica tu visita</div>
+    <h2>Tipo de estancia</h2>
+    <div class="stay-cards">
+      @for(stay of s.stays;track stay.mode){
+      <button class="card stay-card" (click)="room=stay;open('room')">
+        <span class="stay-cover">
+          @if(isVideo(stay.images[0])){<video [src]="stay.images[0]" playsinline muted preload="metadata" aria-label="Vídeo"></video><span class="play-icon" aria-hidden="true">▶</span>}@else{<img [src]="stay.images[0]" [alt]="stay.name" />}
+          @if(!s.rentals[stay.mode]){
+          <span class="stay-stamp">No disponible</span>
+          }
+        </span>
+        <b>{{stay.name}} <span>↗</span></b>
+        <small>{{stay.description}}</small>
+      </button>
+      }
+    </div>
+  </section>
+  @for(group of [s.rooms,s.places];track group){
+  <section class="block" [id]="$first?'casa':'entorno'">
+    <div class="eyebrow">{{$first?'La casa':s.location}}</div>
+    <h2>
+      {{$first?(s.roomsTitle||'Nuestras estancias'):(s.placesTitle||'Descubre el
+      entorno')}}
+    </h2>
+    <div class="cards" [class.three]="!$first">
+      @for(r of group;track r){<button
+        class="card"
+        (click)="room=r;open('room')"
+      >
+        @if(isVideo(r.images[0])){<video [src]="r.images[0]" playsinline muted preload="metadata" aria-label="Vídeo"></video><span class="play-icon" aria-hidden="true">▶</span>}@else{<img [src]="r.images[0]" [alt]="r.name" />}<b
+          >{{r.name}} <span>↗</span></b
+        ><small>{{r.description}}</small></button
+      >}
+    </div>
+  </section>
+  }
+  <section class="block" id="tarifas">
+    <div class="eyebrow">Planifica tu visita</div>
+    <h2>{{s.ratesTitle||'Tarifas por temporada'}}</h2>
+    <label class="price-guests"
+      >Precios para<select [(ngModel)]="guests">
+        @for(n of people;track n){
+        <option [ngValue]="n">{{n}} {{n===1?'huésped':'huéspedes'}}</option>
+        }
+      </select></label
+    >
+    <div class="cards three">
+      @for(r of s.rates;track r){<button
+        class="rate"
+        (click)="open('calendar')"
+      >
+        <b>{{r.name}}</b>Del {{md(r.start)}} al {{md(r.end)}}
+        @if(s.rentals.day){
+        <p>Casa entera · por día</p>
+        <small
+          >Fin de semana y festivos · {{r.day.weekend[guestIndex]}} €<br />Entre
+          semana · {{r.day.weekday[guestIndex]}} €</small
+        >
+        @for(t of r.discounts;track t){<small
+          >−{{t.percent}} % desde {{t.days}} días</small
+        >} } @if(s.rentals.hour){
+        <p>Por hora</p>
+        <small
+          >Fin de semana y festivos · {{r.hour.weekend[guestIndex]}} €<br />Entre
+          semana · {{r.hour.weekday[guestIndex]}} €</small
+        >
+        }</button
+      >}
+    </div>
+    <p>
+      Casa completa para {{s.capacity}} personas como máximo. Precios totales
+      para el grupo seleccionado.
+    </p>
+  </section>
+  <section class="block contact" id="contacto">
+    <div>
+      <div class="eyebrow">Contacto</div>
+      <h2>{{s.contactTitle||'Cómo llegar'}}</h2>
+      <p>{{s.destination}}</p>
+      <a
+        target="_blank"
+        rel="noopener"
+        [href]="'https://www.google.com/maps/dir/?api=1&destination='+destination"
+        >Abrir en Google Maps ↗</a
+      >
+      @if(s.phone){<a [href]="'https://wa.me/'+s.phone.replace('+','')"
+        >WhatsApp · {{s.phone}}</a
+      >} @if(s.email){<a [href]="'mailto:'+s.email">{{s.email}}</a>}
+      @if(!s.phone&&!s.email){
+      <p>WhatsApp y correo pendientes de configurar.</p>
+      }
+    </div>
+    <iframe title="Mapa de la zona" loading="lazy" [src]="map"></iframe>
+  </section>
+  <footer>{{s.name}} {{s.footer??'· Imágenes y datos de muestra'}}</footer>
+</main>
+} @if(modal){
+<div class="veil" (click)="open('')">
+  <article
+    role="dialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+    [class.wide]="modal==='gallery'||modal==='room'"
+  >
+    <button class="close" aria-label="Cerrar" (click)="open('')">×</button>
+    @switch(modal){ @case('gallery'){
+    <h2>La casa</h2>
+    @for(photo of photos;track $index){@if(isVideo(photo)){<video [src]="photo" playsinline controls preload="metadata"></video>}@else{<img
+      [src]="photo"
+      alt="Vista de la casa"
+    />}}} @case('room'){
+    <h2>{{room.name}}</h2>
+
+    <div class="viewer">
+      @if(isVideo(room.images[photo])){<video [src]="room.images[photo]" playsinline controls preload="metadata"></video>}@else{<img [src]="room.images[photo]" [alt]="room.name" />}
+      @if(room.images.length>1){
+      <button
+        aria-label="Anterior"
+        (click)="photo=(photo+room.images.length-1)%room.images.length"
+      >
+        ‹
+      </button>
+      <button
+        aria-label="Siguiente"
+        (click)="photo=(photo+1)%room.images.length"
+      >
+        ›</button
+      >}
+    </div>
+    @if(room.images.length>1){
+    <div class="thumbs">
+      @for(src of room.images;track $index){<button
+        [class.active]="photo===$index"
+        (click)="photo=$index"
+      >
+        @if(isVideo(src)){<video [src]="src" playsinline muted preload="metadata" aria-label="Vídeo"></video><span class="play-icon" aria-hidden="true">▶</span>}@else{<img [src]="src" [alt]="'Archivo '+($index+1)" />}</button
+      >}
+    </div>
+    }
+    <p class="detail">{{room.detail||room.description}}</p>
+
+    @if(room.mode){
+    <div class="stay-lists">
+      @for(key of ['included','excluded']; track key){ @if(room[key].length){
+      <div [class.excluded]="key==='excluded'">
+        <h3>{{$first?'Incluye':'No incluye'}}</h3>
+        <ul>
+          @for(item of room[key]; track $index){
+          <li>{{item}}</li>
+          }
+        </ul>
+      </div>
+      } }
+    </div>
+    } @if(room.equipment?.length){
+    <h3>Equipamiento</h3>
+    <ul>
+      @for(item of room.equipment;track $index){
+      <li>{{item}}</li>
+      }
+    </ul>
+    } @if(room.mode && !s.rentals[room.mode]){
+    <p class="stay-notice">Esta modalidad no está disponible para reservar.</p>
+    } @else{
+    <button class="primary" (click)="openAvailability()">
+      Ver disponibilidad
+    </button>
+    } } @case('calendar'){
+    <h2>Reservar la casa</h2>
+    <div class="row">
+      <select [(ngModel)]="mode" (ngModelChange)="day='';end='';error=''">
+        @if(s.rentals.day){
+        <option value="day">Por días · casa entera</option>
+        } @if(s.rentals.hour){
+        <option value="hour">Por horas</option>
+        }
+      </select>
+      <select [(ngModel)]="guests">
+        @for(x of people;track $index){
+        <option [ngValue]="x">{{x}} {{x===1?"huésped":"huéspedes"}}</option>
+        }
+      </select>
+    </div>
+    <p>
+      @switch(mode){ @case('day'){Elige el primer y último día completos. Para
+      un solo día, pulsa dos veces la misma fecha.} @default{De 9:00 a 22:00,
+      domingos hasta las 21:00. Tarifa especial desde el viernes a las 16:00 y
+      en festivos.}}
+    </p>
+    <div class="row">
+      <button
+        (click)="move(-1)"
+        [disabled]="month.toISOString().slice(0,7)<=today.slice(0,7)"
+      >
+        ‹</button
+      ><strong>{{monthName}}</strong><button (click)="move(1)">›</button>
+    </div>
+    <div class="grid">
+      @for(l of 'LMXJVSD';track l){<small>{{l}}</small>} @for(d of days;track
+      $index){<button
+        [class.selected]="d && day && d>=day && d<=(end||day) && available(d)"
+        [class.booked]="occupied.has(d)&&!heldDays.has(d)&&!available(d)"
+        [class.held]="heldDays.has(d)"
+        [class.available]="available(d)"
+        [attr.aria-label]="d?format(d)+(heldDays.has(d)?(available(d)?', prerreserva parcial':', prerreservado'):available(d)?', disponible':occupied.has(d)?', reservado':', no disponible'):null"
+        [disabled]="!available(d)"
+        (click)="choose(d)"
+      >
+        {{d.slice(-2)}}</button
+      >}
+    </div>
+    <div class="legend">
+      <span>Disponible</span><span>Reservado</span
+      ><span class="hold-key">Prerreserva</span><span>Selección</span>
+    </div>
+    @if(mode==='day' && day&&!end){
+    <p>Desde {{format(day)}} · Elige el último día.</p>
+    } @if(mode==='hour'){
+    <div class="row">
+      <label
+        >Hora<select [(ngModel)]="hour">
+          @for(h of hours;track h){
+          <option [disabled]="!free(day,h)" [ngValue]="h">
+            {{h}}:00 {{held.has(day+'T'+(h<10?'0':'')+h)?'· Prerreserva':''}}
+          </option>
+          }
+        </select></label
+      >
+      <label
+        >Duración<select [(ngModel)]="duration" (ngModelChange)="choose(day)">
+          @for(h of hours;track h){
+          <option [ngValue]="h">{{h}} h</option>
+          }
+        </select></label
+      >
+    </div>
+    } @if(ready){
+    <p>{{format(day)}} @if(end){ – {{format(end)}}}</p>
+
+    @let result=cost; @for(line of result.lines;track $index){
+    <small
+      >{{line.name}} · {{line.special?'Fin de semana o festivo':'Entre semana'}}
+      · {{line.units}} {{mode==='hour'?'h':line.units===1?'día':'días'}} ×
+      {{line.price}} € @if(line.percent){ · −{{line.percent}} %}</small
+    >
+    } @if(result.discount){
+    <p>Subtotal {{result.subtotal}} € · Descuento −{{result.discount}} €</p>
+    }
+    <p>Total <strong>{{result.total}} €</strong></p>
+    } @if(ready){<button class="primary" (click)="open('checkout')">
+      Reservar</button
+    >} } @case('checkout'){
+    <h2>Tu reserva</h2>
+    <div class="summary">
+      <strong>{{stayName}} · {{guests}} huéspedes</strong>
+      <p>
+        {{format(day)}} {{end?' – '+format(end):' · '+hour+':00 –
+        '+(hour+duration)+':00'}}
+      </p>
+      @for(line of cost.lines;track $index){<small
+        >{{line.name}} · {{line.units}} {{mode==='hour'?'h':'día(s)'}} ×
+        {{line.price}} €</small
+      >} @if(cost.discount){<small>Descuento −{{cost.discount}} €</small>}
+      <p><strong>Total {{total}} €</strong></p>
+      <button [disabled]="saving" (click)="open('calendar')">
+        Modificar fechas o huéspedes
+      </button>
+    </div>
+    <form #contact="ngForm" (ngSubmit)="contact.valid && book()">
+      <label
+        >Nombre completo<input
+          name="guestName"
+          autocomplete="name"
+          required
+          maxlength="100"
+          [(ngModel)]="guestName"
+      /></label>
+      <label
+        >Email<input
+          name="guestEmail"
+          type="email"
+          email
+          autocomplete="email"
+          required
+          maxlength="254"
+          [(ngModel)]="guestEmail"
+      /></label>
+      <label
+        >Teléfono<input
+          name="phone"
+          type="tel"
+          autocomplete="tel"
+          required
+          maxlength="24"
+          [(ngModel)]="phone"
+      /></label>
+      @if(canPay){
+      <fieldset class="methods">
+        <legend>Forma de pago</legend>
+        @if(!gatewayReady){<small class="demo-info"
+          >Tarjeta y Bizum en modo simulación. No se realizará ningún
+          cobro.</small
+        >} @if(s.payments.card){<label
+          ><input
+            type="radio"
+            name="method"
+            value="card"
+            [(ngModel)]="method"
+          />Tarjeta</label
+        >} @if(s.payments.bizum){<label
+          ><input
+            type="radio"
+            name="method"
+            value="bizum"
+            [(ngModel)]="method"
+          />Bizum</label
+        >}
+        <label
+          ><input
+            type="radio"
+            name="method"
+            value="request"
+            [(ngModel)]="method"
+          />Enviar formulario de reserva</label
+        >
+      </fieldset>
+      }
+      <button
+        class="primary"
+        [disabled]="saving||contact.invalid||!guestName.trim()"
+      >
+        {{saving?'Enviando…':method==='request'?'Solicitar
+        reserva':(gatewayReady?'Ir al pago · ':'Simular pago · ')+total+' €'}}
+      </button>
+    </form>
+    } @case('simulate'){
+    <div class="eyebrow">Simulación · sin cargo</div>
+    <h2>Pago con {{method==='card'?'tarjeta':'Bizum'}}</h2>
+    <div class="demo-payment" [class.bizum]="method==='bizum'">
+      <strong>{{total}} €</strong>
+      <span
+        >{{method==='card'?'Tarjeta de prueba · •••• 4242':'Bizum de
+        prueba'}}</span
+      >
+    </div>
+    <p>
+      {{stayName}} · {{guests}} huéspedes<br />{{format(day)}} {{end?' –
+      '+format(end):' · '+hour+':00 – '+(hour+duration)+':00'}}
+    </p>
+    <p>
+      Elige el resultado de la prueba. No se bloquearán fechas ni se enviarán
+      correos.
+    </p>
+    <button class="primary" [disabled]="saving" (click)="book(true)">
+      {{saving?'Procesando…':'Simular pago aprobado'}}
+    </button>
+    <button [disabled]="saving" (click)="open('declined')">
+      Simular pago rechazado
+    </button>
+    <button [disabled]="saving" (click)="open('checkout')">
+      Cancelar y volver al formulario
+    </button>
+    } @case('declined'){
+    <div class="eyebrow">Simulación</div>
+    <h2>Pago rechazado</h2>
+    <p>No se ha realizado ningún cargo ni se ha registrado una reserva.</p>
+    <button class="primary" (click)="open('simulate')">
+      Reintentar simulación
+    </button>
+    <button (click)="open('checkout')">Cambiar método</button>
+    } @case('simulated'){
+    <div class="eyebrow">Simulación completada</div>
+    <h2>Pago de prueba aprobado</h2>
+    <p>{{method==='card'?'Tarjeta':'Bizum'}} · {{total}} €</p>
+    <p>
+      No se ha realizado ningún cobro. La prueba se ha registrado en el panel y
+      las fechas siguen disponibles.
+    </p>
+    <button class="primary" (click)="open('')">Volver a la casa</button>
+    } @case('success'){
+    <h2>Prerreserva realizada</h2>
+    <p>
+      Hemos apartado las fechas.
+      <strong>Tu reserva aún no está confirmada.</strong> La confirmaremos
+      cuando recibamos el pago.
+    </p>
+    <p class="hold-note">
+      Dispones de {{receipt.holdDays}} {{receipt.holdDays===1?'día':'días'}}
+      para pagar. Si no recibimos el pago antes del
+      {{deadline(receipt.expiresAt)}} (hora de Madrid), las fechas se liberarán
+      automáticamente.
+    </p>
+    @if(receipt.guestMailStatus==='sent'){
+    <p>
+      Te hemos enviado un correo con el enlace privado a las instrucciones de
+      pago.
+    </p>
+    } @else{
+    <p role="alert">
+      No hemos podido enviarte el correo con las instrucciones. Contacta con la
+      casa antes de que venza el plazo.
+    </p>
+    <a href="#contacto" (click)="open('')">Ver contacto</a>}
+    <p>
+      {{format(day)}} {{end?' – '+format(end):hour+':00 · '+duration+' h'}} ·
+      {{receipt.total}} €
+    </p>
+    <button class="primary" (click)="open('')">Volver a la casa</button>
+    } @case('result'){
+    <h2>Estado del pago</h2>
+    @switch(paymentResult){ @case('paid'){
+    <p>Pago recibido. Reserva confirmada.</p>
+    } @case('pending'){
+    <p>
+      Estamos esperando la confirmación de la pasarela. Recarga para consultar
+      el estado.
+    </p>
+    } @case('failed'){
+    <p>Pago cancelado o rechazado.</p>
+    } @case('missing'){
+    <p>No hay una reserva activa con esta referencia.</p>
+    } @case('unknown'){
+    <p>
+      No se pudo verificar el pago. Contacta con la casa antes de volver a
+      pagar.
+    </p>
+    } @default{
+    <p>Consultando el pago…</p>
+    }} } } @if(error){
+    <p role="alert">{{error}}</p>
+    }
+  </article>
+</div>
+} }@else{
+<p>{{error||'Cargando la casa…'}}</p>
+}

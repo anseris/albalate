@@ -1,0 +1,110 @@
+:host {
+  display: block;
+  min-width: 0;
+  margin-top: 24px;
+}
+.totals,
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.totals div,
+.filters,
+.scroll {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.totals div {
+  padding: 18px;
+}
+.totals div:first-child {
+  background: var(--green);
+  color: white;
+}
+.totals strong {
+  display: block;
+  font: clamp(21px, 2.1vw, 32px) Georgia;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.filters {
+  padding: 16px;
+  margin-top: 16px;
+  align-items: end;
+}
+label {
+  display: block;
+  font-size: 14px;
+  min-width: 0;
+}
+input,
+select {
+  margin: 6px 0 0;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+button {
+  color: var(--green);
+  font-weight: bold;
+  text-decoration: underline;
+}
+.filters button {
+  padding: 12px;
+  justify-content: center;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+th,
+td {
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+small {
+  font-size: 13px;
+}
+th {
+  background: #edf3ec;
+}
+th:last-child,
+td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+span {
+  background: #fff1cf;
+  color: #7a4d10;
+  border-radius: 20px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.paid {
+  background: #e2f4e7;
+  color: #235635;
+}
+@media (max-width: 720px) {
+  .filters,
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters label:first-child,
+  .totals div:first-child,
+  .filters button {
+    grid-column: 1/-1;
+  }
+  .totals div {
+    padding: 12px;
+  }
+}

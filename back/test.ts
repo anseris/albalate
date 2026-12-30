@@ -1,0 +1,164 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { initial, quote, valid, normalize } from "./src/models/site.js";
+test("temporadas completas sin solapamiento", () => {
+  assert.ok(valid(initial));
+  assert.ok(
+    !valid({
+      ...structuredClone(initial),
+      rates: [...initial.rates, initial.rates[0]],
+    }),
+  );
+});
+test("fin de semana y franjas horarias", () => {
+  const b = {
+    day: "2030-01-04",
+    mode: "day",
+    end: "2030-01-05",
+    hour: 16,
+    duration: 1,
+    guests: 2,
+  };
+  const q = quote(initial, b)!;
+  assert.equal(q.total, 390);
+  assert.equal(q.slots.length, 48);
+  assert.ok(!quote(initial, { ...b, day: "2030-01-06" }));
+  assert.ok(!quote(initial, { ...b, guests: 10 }));
+  const h = { ...b, mode: "hour", day: "2030-01-05" };
+  assert.ok(q.slots.includes(quote(initial, h)!.slots[0]));
+  assert.ok(
+    !q.slots.includes(
+      quote(initial, { ...h, day: "2030-01-06", hour: 17 })!.slots[0],
+    ),
+  );
+  assert.ok(!quote(initial, { ...h, hour: 22 }));
+});
+
+test("tarifas por día, límites y cambio de año", () => {
+  const site = normalize({
+    ...structuredClone(initial),
+    rates: [
+      { name: "Alta", start: 615, end: 915, daily: 150, hour: 15 },
+      { name: "Baja", start: 916, end: 614, daily: 95, hour: 9 },
+    ],
+  });
+  assert.ok(valid(site));
+  const b = {
+    day: "2032-06-14",
+    end: "2032-06-15",
+    mode: "day",
+    hour: 0,
+    duration: 1,
+    guests: 2,
+  };
+  assert.equal(quote(site, b)?.total, 245);
+  assert.equal(quote(site, { ...b, day: b.end })?.total, 150);
+  assert.equal(
+    quote(site, { ...b, day: "2031-12-31", end: "2032-01-01" })?.total,
+    190,
+  );
+  assert.equal(
+    quote(site, { ...b, day: "2032-02-29", end: "2032-02-29" })?.total,
+    95,
+  );
+  assert.ok(!quote(site, { ...b, end: "2032-02-30" }));
+});
+
+test("precios por huéspedes, festivos y cambio de hora del viernes", () => {
+  const site = normalize({
+    ...structuredClone(initial),
+    holidays: ["2030-01-07"],
+    rates: [
+      {
+        name: "Anual",
+        start: 101,
+        end: 1231,
+        weekend: 450,
+        week: 1200,
+        hour: 10,
+        specialHour: 18,
+        days: [12, 13, 14, 15, 16, 17, 18],
+      },
+    ],
+  });
+  assert.ok(valid(site));
+  const b = {
+    day: "2030-01-04",
+    mode: "hour",
+    hour: 15,
+    duration: 2,
+    guests: 2,
+  };
+  assert.equal(quote(site, b)?.total, 28);
+  assert.equal(quote(site, { ...b, day: "2030-01-07" })?.total, 36);
+  assert.equal(quote(site, { ...b, day: "2030-01-08" })?.total, 20);
+  assert.equal(
+    quote(site, { ...b, day: "2030-01-06", hour: 20, duration: 1 })?.total,
+    18,
+  );
+  assert.ok(!quote(site, { ...b, day: "2030-01-06", hour: 21, duration: 1 }));
+
+  assert.ok(!quote(site, { ...b, mode: "weekend" }));
+  assert.ok(!quote(site, { ...b, mode: "week" }));
+  assert.equal(
+    quote(site, { ...b, mode: "day", end: "2030-01-06" })?.total,
+    462,
+  );
+  const r = site.rates[0];
+  r.day.weekend[1] = 100;
+  r.day.weekday[1] = 60;
+  r.hour.weekend[1] = 35;
+  r.discounts = [
+    { days: 3, percent: 10 },
+    { days: 4, percent: 20 },
+  ];
+  const three = { ...b, guests: 3 };
+  assert.equal(quote(site, three)?.total, 45);
+  assert.equal(
+    quote(site, { ...three, mode: "day", end: "2030-01-06" })?.total,
+    234,
+  );
+  assert.equal(
+    quote(site, { ...three, mode: "day", end: "2030-01-07" })?.total,
+    288,
+  );
+  assert.ok(!quote(site, { ...b, guests: 1 }));
+  site.rentals.hour = false;
+  assert.ok(!quote(site, b));
+  assert.ok(valid(site));
+  site.rentals.day = false;
+  assert.ok(!valid(site));
+});
+test("descuentos al cambiar de temporada", () => {
+  const s = structuredClone(initial);
+  s.rates[0].discounts = [{ days: 2, percent: 10 }];
+  s.rates[1].discounts = [{ days: 2, percent: 5 }];
+  assert.equal(
+    quote(s, {
+      day: "2030-05-31",
+      end: "2030-06-01",
+      mode: "day",
+      guests: 2,
+      hour: 0,
+      duration: 1,
+    })?.total,
+    455.75,
+  );
+  s.rates[0].discounts[0].percent = 101;
+  assert.ok(!valid(s));
+});
+
+test("tipos de estancia en páginas anteriores y validación", () => {
+  const { stays, ...old } = initial;
+  const site = normalize(old);
+  assert.deepEqual(
+    site.stays.map((r) => r.mode),
+    ["day", "hour"],
+  );
+  assert.ok(valid(site));
+  site.stays[1].included.push("");
+  assert.ok(!valid(site));
+  site.stays[1].included.pop();
+  site.stays[0].images = [];
+  assert.ok(!valid(site));
+});
