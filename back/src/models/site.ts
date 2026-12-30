@@ -1,6 +1,6 @@
 import { validRich } from "./rich.js";
 import { durationsFor } from "./hourly.js";
-import { calculate, capacityFor, guestCounts, includes, type Pricing } from "./pricing.js";
+import { calculate, capacityFor, checkIn, guestCounts, includes, stayHours, staySlots, type Pricing } from "./pricing.js";
 const legacy = {
   name: "Casa Sierra",
   location: "Nueva Sierra, Albalate de Zorita",
@@ -84,9 +84,9 @@ function defaultStays(): Stay[] {
     {
       mode: "day",
       name: "Alojamiento entero",
-      description: "Toda la casa para tu grupo, desde un día completo.",
+      description: "Toda la casa para tu grupo, desde una noche.",
       detail:
-        "Elige los días que quieras pasar en la casa. El primer y el último día de la selección se reservan completos.",
+        "Elige las fechas de entrada y salida. Entrada a partir de las 17:00 y salida hasta las 12:00.",
       included: [
         "Uso exclusivo de la casa",
         "Dormitorios y zonas comunes",
@@ -147,7 +147,15 @@ export function normalize(raw: any): Site {
     cancellationPolicy:
       raw.cancellationPolicy ??
       "Antes de reservar, consulta con el alojamiento los plazos de cancelación y las condiciones de reembolso. Para solicitar una cancelación, indica el nombre de la reserva y las fechas de la estancia.",
-    stays: raw.stays ?? defaultStays(),
+    stays: (raw.stays ?? defaultStays()).map((stay: Stay) => {
+      if (stay.mode !== "day") return stay;
+      const defaults = defaultStays()[0];
+      return {
+        ...stay,
+        description: stay.description === "Toda la casa para tu grupo, desde un día completo." ? defaults.description : stay.description,
+        detail: stay.detail === "Elige los días que quieras pasar en la casa. El primer y el último día de la selección se reservan completos." ? defaults.detail : stay.detail,
+      };
+    }),
     instructions: {
       days: 3,
       bizum: "000 000 000",
@@ -332,18 +340,21 @@ export function quote(
     return;
   let end = day,
     start = 0,
-    length = 0;
+    length = 0, units = 0;
   switch (mode) {
     case "day":
-      if (!b.end || !goodDate(b.end) || b.end < day) return;
+      if (!b.end || !goodDate(b.end) || b.end <= day) return;
       end = b.end;
-      length = 24 * (1 + (Date.parse(end) - Date.parse(day)) / 86400000);
-      if (length > 366 * 24) return;
+      units = (Date.parse(end) - Date.parse(day)) / 86400000;
+      if (units > 366) return;
+      start = checkIn;
+      length = stayHours(units);
       break;
     case "hour":
       if (!durationsFor(hour).includes(duration)) return;
       start = hour;
       length = duration;
+      units = duration;
       break;
     default:
       return;
@@ -353,22 +364,10 @@ export function quote(
     dateStyle: "short",
     timeStyle: "short",
   }).format(now);
-  const slots = Array.from({ length }, (_, i) =>
-    new Date(Date.parse(day) + (start + i) * 3600000)
-      .toISOString()
-      .slice(0, 13),
-  );
+  const slots = staySlots(day, start, length);
   if (slots[0].replace("T", " ") + ":00" <= local) return;
 
-  end = slots[length - 1].slice(0, 10);
-  const { total } = calculate(
-    s,
-    mode,
-    guests,
-    day,
-    start,
-    mode === "hour" ? length : length / 24,
-  );
+  const { total } = calculate(s, mode, guests, day, start, units);
   return {
     slots,
     total,

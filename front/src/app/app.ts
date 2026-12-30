@@ -3,6 +3,7 @@ import { durationsFor, entryHours, minimumHours, opening } from "../../../back/s
 import { isVideo } from "./media";
 import {
   calculate,
+  checkIn, stayHours, staySlots,
   capacityFor,
   guestCounts,
   type Mode,
@@ -324,18 +325,24 @@ export class App {
       })
     );
   }
-  get range() {
-    if (!this.day || !this.end || this.mode !== "day") return [];
-    const count = 1 + (Date.parse(this.end) - Date.parse(this.day)) / 86400000;
-    return Array.from({ length: count }, (_, i) =>
-      iso(new Date(Date.parse(this.day) + i * 86400000)),
-    );
+  get nights() {
+    return this.day && this.end ? (Date.parse(this.end) - Date.parse(this.day)) / 86400000 : 0;
+  }
+  get stayPeriod() {
+    return this.end
+      ? this.format(this.day) + " · 17:00 – " + this.format(this.end) + " · 12:00"
+      : this.format(this.day) + " · " + this.hour + ":00 – " + (this.hour + this.duration) + ":00";
+  }
+  private canArrive(day: string) {
+    return day > this.today || (day === this.today &&
+      Number(new Date().toLocaleString("es", {hour:"2-digit",hourCycle:"h23",timeZone:"Europe/Madrid"})) < checkIn);
   }
 
   get ready() {
     return this.mode === "hour"
       ? this.durations.includes(this.duration)
-      : !!this.end && this.range.every((d) => this.available(d));
+      : this.nights > 0 && this.nights <= 366 && this.canArrive(this.day) &&
+        staySlots(this.day, checkIn, stayHours(this.nights)).every(slot => !this.busy.has(slot));
   }
   get guestIndex() {
     return this.guests - Math.min(capacityFor(this.s, this.mode), 2);
@@ -347,7 +354,7 @@ export class App {
       this.guests,
       this.day,
       this.hour,
-      this.mode === "hour" ? this.duration : this.range.length,
+      this.mode === "hour" ? this.duration : this.nights,
     );
   }
   get total() {
@@ -405,9 +412,12 @@ export class App {
   }
   available(d: string) {
     if (!d) return false;
-    return this.mode === "day"
-      ? d > this.today && !this.occupied.has(d)
-      : this.hours.some((h) => this.durationsAt(d, h).length > 0);
+    if (this.mode === "hour") return this.hours.some((h) => this.durationsAt(d, h).length > 0);
+    if (this.day && !this.end && d > this.day) {
+      // Another guest may arrive on the departure date after checkout.
+      return staySlots(d, checkIn - 24, stayHours(1)).every(slot => !this.busy.has(slot));
+    }
+    return this.canArrive(d) && staySlots(d, checkIn, stayHours(1)).every(slot => !this.busy.has(slot));
   }
   choose(d: string) {
     this.error = "";
@@ -418,21 +428,19 @@ export class App {
         this.hours.find(h => this.durationsAt(d, h).length) ?? opening);
       return;
     }
-    if (!this.day || this.end || d < this.day) {
+    if (!this.day || this.end || d <= this.day) {
       this.day = d;
       this.end = "";
       return;
     }
-    if (Date.parse(d) - Date.parse(this.day) >= 366 * 86400000) {
-      this.error = "Elige un máximo de 366 días.";
+    if (Date.parse(d) - Date.parse(this.day) > 366 * 86400000) {
+      this.error = "Elige un máximo de 366 noches.";
       return;
     }
     this.end = d;
     if (!this.ready) {
       this.end = "";
-      this.day = d;
-      this.error =
-        "El rango incluye fechas ocupadas. Se ha iniciado una nueva selección.";
+      this.error = "La estancia incluye horas ocupadas. Elige otra fecha de salida.";
     }
   }
   format(d: string) {

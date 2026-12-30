@@ -69,6 +69,16 @@ textarea,
 h2 {
   margin-bottom: 0;
 }
+.trash {
+  justify-self: start;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px;
+  border-radius: 10px;
+  svg { color: #c62828; stroke-width: 1.9; }
+  &:hover, &:focus-visible { background: #ffebeb; opacity: 1; }
+}
 .danger {
   color: #993727;
   justify-self: start;

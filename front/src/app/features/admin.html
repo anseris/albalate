@@ -108,8 +108,8 @@
             [attr.aria-label]="key==='included'?'Incluye':'No incluye'"
             [(ngModel)]="stay[key][$index]"
           />
-          <button class="danger" (click)="stay[key].splice($index,1)">
-            Quitar
+          <button class="trash" title="Quitar elemento" [attr.aria-label]="'Quitar elemento '+($index+1)" (click)="stay[key].splice($index,1)">
+            <svg aria-hidden="true"><use href="#trash" /></svg>
           </button>
         </div>
         }
@@ -280,7 +280,7 @@
         <p>{{b.email}}</p>
         {{b.mode==='hour'?b.duration+' h':b.mode==='week'?'Semana hasta
         '+b.end.split('-').reverse().join('/'):b.mode==='day'?'Hasta
-        '+b.end.split('-').reverse().join('/'):'Fin de semana'}} · {{b.guests}}
+        '+b.end.split('-').reverse().join('/')+(b.hour===17?' a las 12:00':''):'Fin de semana'}} · {{b.guests}}
         pers. · {{b.total}} €
       </div>
       <div class="booking-actions">
@@ -363,10 +363,11 @@
         + Añadir festivo
       </button>
       @for(d of draft.holidays;track d){<button
-        class="danger"
+        class="trash" title="Quitar festivo"
+        [attr.aria-label]="'Quitar festivo '+d.split('-').reverse().join('/')"
         (click)="draft.holidays.splice($index,1)"
       >
-        {{d.split('-').reverse().join('/')}} · Quitar</button
+        {{d.split('-').reverse().join('/')}} <svg aria-hidden="true"><use href="#trash" /></svg></button
       >}
     </div>
 
@@ -377,8 +378,7 @@
     <h3>Temporadas</h3>
     <p>
       Las fechas se repiten cada año. Cubre cada día una vez, incluido el 29 de
-      febrero. Indica el precio total del grupo. Los festivos usan la tarifa de
-      fin de semana.
+      febrero. Indica el precio total del grupo. En alojamiento completo, la entrada es desde las 17:00 y la salida hasta las 12:00. Las noches de viernes, sábado, domingo y festivos usan la tarifa de fin de semana.
     </p>
     } @else{
     <p>La primera foto se muestra en la tarjeta.</p>
@@ -441,12 +441,12 @@
         <h4>Descuentos</h4>
         <small
           >Se aplica el mayor porcentaje alcanzado según la duración total, solo
-          sobre los días de esta temporada.</small
+          sobre las noches de esta temporada.</small
         >
         @for(t of r.discounts;track t){
         <div class="discount-row">
           <label
-            >A partir de (días)<input
+            >A partir de (noches)<input
               type="number"
               min="1"
               max="366"
@@ -460,8 +460,8 @@
               max="100"
               [(ngModel)]="t.percent"
           /></label>
-          <button class="danger" (click)="r.discounts.splice($index,1)">
-            Quitar
+          <button class="trash" title="Quitar descuento" [attr.aria-label]="'Quitar descuento '+($index+1)" (click)="r.discounts.splice($index,1)">
+            <svg aria-hidden="true"><use href="#trash" /></svg>
           </button>
         </div>
         }
@@ -484,8 +484,8 @@
           <input
             aria-label="Equipamiento"
             [(ngModel)]="r.equipment[$index]"
-          /><button class="danger" (click)="r.equipment.splice($index,1)">
-            Quitar
+          /><button class="trash" title="Quitar equipamiento" [attr.aria-label]="'Quitar equipamiento '+($index+1)" (click)="r.equipment.splice($index,1)">
+            <svg aria-hidden="true"><use href="#trash" /></svg>
           </button>
         </div>
         }
@@ -533,10 +533,11 @@
           Hacer principal</button
         >}
         <button
-          class="danger"
+          class="trash" title="Quitar archivo"
+          [attr.aria-label]="'Quitar archivo '+($index+1)"
           (click)="feedback.delete(images);images.splice($index,1)"
         >
-          Quitar
+          <svg aria-hidden="true"><use href="#trash" /></svg>
         </button>
       </div>
       }

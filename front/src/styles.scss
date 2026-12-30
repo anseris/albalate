@@ -87,10 +87,9 @@ header {
   letter-spacing: -1.3px;
   color: var(--green);
 }
-.brand svg {
-  width: 50px;
-  height: 42px;
-  stroke-width: 2.5;
+.brand img {
+  width: 48px;
+  height: auto;
 }
 nav {
   margin: auto;
@@ -489,8 +488,8 @@ button:disabled {
     font-size: 22px;
     gap: 4px;
   }
-  .brand svg {
-    width: 34px;
+  .brand img {
+    width: 38px;
   }
   .login {
     font-size: 0;

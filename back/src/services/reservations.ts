@@ -27,6 +27,12 @@ export async function verifyMail() {
   if (!mailReady) throw new Error("SMTP_INCOMPLETE");
   await transport.verify();
 }
+function stayDates(b: {day: string; end: string; hour: number}) {
+  const date = (d: string) => d.split("-").reverse().join("/");
+  return b.hour === 17
+    ? "Entrada el " + date(b.day) + " a partir de las 17:00 · Salida el " + date(b.end) + " hasta las 12:00"
+    : date(b.day) + " – " + date(b.end);
+}
 const testLabel = (simulation?: boolean) => simulation ? "[SIMULACIÓN SIN CARGO] " : "";
 export async function notifyAdmin(b: {
   simulation?: boolean;
@@ -50,7 +56,7 @@ export async function notifyAdmin(b: {
   const when =
     b.mode === "hour"
       ? date(b.day) + " de " + b.hour + ":00 a " + (b.hour + b.duration) + ":00"
-      : date(b.day) + " – " + date(b.end);
+      : stayDates(b);
   const text = [
     "Nueva solicitud de reserva",
     when,
@@ -113,7 +119,7 @@ export async function notifyGuest(b: {
   const when =
     b.mode === "hour"
       ? date(b.day) + " · " + b.hour + ":00 – " + (b.hour + b.duration) + ":00"
-      : date(b.day) + " – " + date(b.end);
+      : stayDates(b);
   const deadline = b.expiresAt.toLocaleString("es-ES", {
     dateStyle: "long",
     timeStyle: "short",
@@ -224,7 +230,7 @@ export async function notifyConfirmation(b: {
   const when =
     b.mode === "hour"
       ? date(b.day) + " · " + b.hour + ":00 – " + (b.hour + b.duration) + ":00"
-      : date(b.day) + " – " + date(b.end);
+      : stayDates(b);
   const cancelUrl = (origin || "http://localhost:4200") + "/reserva?cancelar=1#" + b.token;
   const text = [
     "Hemos recibido el pago. Tu reserva está confirmada.",
@@ -276,7 +282,7 @@ export async function bookingNotice(
   const date = (d: string) => d.split("-").reverse().join("/");
   const when = b.mode === "hour" ?
     date(b.day) + " · " + b.hour + ":00 – " + (b.hour + b.duration) + ":00" :
-    date(b.day) + " – " + date(b.end);
+    stayDates(b);
   const [heading, content] = {
     prepaid: ["Prerreserva realizada", "Hemos recibido tu pago por " + method + " y hemos apartado las fechas. Tu reserva estará confirmada en un plazo máximo de 12 horas. Te enviaremos la confirmación por correo."],
     cancelAdmin: ["Reserva cancelada por el huésped", "Las fechas ya están libres. Forma de pago: " + method + ". Gestiona el reembolso y confirma la cancelación en el panel."],

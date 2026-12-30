@@ -50,7 +50,7 @@ test("Prerreserva, confirmación y cancelación " + (offline ? "sin pasarela" : 
   for (const method of ["card","bizum","request"]) {
     mails.length = 0;
     const simulate = offline && method !== "request";
-    const booking = {method,simulate,day:"2030-01-04",end:"2030-01-05",mode:"day",hour:16,
+    const booking = {method,simulate,day:"2030-01-04",end:"2030-01-06",mode:"day",hour:16,
       duration:1,guests:2,total:390,guestName:"Test",phone:"600000000",email:"guest@example.test"};
     const result = await api("bookings",booking,201);
     if (method !== "request") {
@@ -65,7 +65,7 @@ test("Prerreserva, confirmación y cancelación " + (offline ? "sin pasarela" : 
       }
       assert.equal(mails.filter(m => m.html.includes("12 horas")).length,1);
     }
-    assert.equal((await api("state")).held.length,48);
+    assert.equal((await api("state")).held.length,43);
     const { _id:id, simulation, status } = (await api("notifications",undefined,200,true))[0];
     assert.equal(simulation, simulate);
     assert.equal(status, method === "request" ? "requested" : "prepaid");
@@ -74,10 +74,11 @@ test("Prerreserva, confirmación y cancelación " + (offline ? "sin pasarela" : 
     await api("review",review,409,true);
     assert.equal((await api("state")).held.length,0);
     const confirmation = mails.find(m => m.subject.includes("Reserva confirmada"));
+    assert.match(confirmation.html,/17:00.*12:00/);
     const token = confirmation.html.match(/reserva#([a-f0-9]{48})/)[1];
     assert.ok(confirmation.html.includes("reserva?cancelar=1#" + token));
     assert.equal((await api("reservation",{token})).status,"confirmed");
-    assert.equal((await api("state")).busy.length,48);
+    assert.equal((await api("state")).busy.length,43);
     await api("booking-message",{id,subject:"Hola",message:"quill:v1:<p><strong>Texto</strong></p>"},200,true);
     assert.match(mails.at(-1).html,/<strong>Texto<\/strong>/);
     assert.equal(mails.at(-1).to.address,"guest@example.test");

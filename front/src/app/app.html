@@ -1,5 +1,8 @@
 <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
   <defs>
+    <symbol id="trash" viewBox="0 0 24 24">
+      <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7" />
+    </symbol>
     <symbol id="pin" viewBox="0 0 24 24">
       <path d="M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10Z" />
       <circle cx="12" cy="10" r="3" />
@@ -28,7 +31,7 @@
     <strong>{{b.stay}}</strong>
     <p>
       {{format(b.day)}} @if(b.mode==='hour'){ · {{b.hour}}:00 –
-      {{b.hour+b.duration}}:00 }@else if(b.end&&b.end!==b.day){ –
+      {{b.hour+b.duration}}:00 }@else if(b.hour===17){ · Entrada desde las 17:00<br />Salida el {{format(b.end)}} hasta las 12:00 }@else if(b.end&&b.end!==b.day){ –
       {{format(b.end)}} }
     </p>
     <p>{{b.guests}} huéspedes</p>
@@ -137,12 +140,9 @@
 </main>
 } }@else{
 <header>
-  <a class="brand" href="#"
-    ><svg viewBox="0 0 54 38">
-      <path d="M1 33L21 5l19 28M24 24l10-14 19 23M10 33l11-15 10 15M2 33h50" />
-      <circle cx="43" cy="6" r="4" fill="#c08047" stroke="none" /></svg
-    >{{s.name}}</a
-  >
+  <a class="brand" href="#">
+    <img src="/sierra.svg" alt="" width="48" height="48" />{{s.name}}
+  </a>
   <nav>
     <a href="#estancia">Tipo de estancia</a><a href="#casa">La casa</a
     ><a href="#entorno">Entorno</a><a href="#tarifas">Tarifas</a
@@ -202,7 +202,7 @@
           (ngModelChange)="changeMode($event)"
         >
           @if(s.rentals.day){
-          <option value="day">Por días · casa entera</option>
+          <option value="day">Por noches · casa entera</option>
           } @if(s.rentals.hour){
           <option value="hour">Por horas</option>
           }
@@ -287,13 +287,13 @@
       >
         <b>{{r.name}}</b>Del {{md(r.start)}} al {{md(r.end)}}
         @if(fits('day')){
-        <p>Casa entera · por día</p>
+        <p>Casa entera · por noche</p>
         <small
           >Fin de semana y festivos · {{r.day.weekend[guestIndex]}} €<br />Entre
           semana · {{r.day.weekday[guestIndex]}} €</small
         >
         @for(t of r.discounts;track t){<small
-          >−{{t.percent}} % desde {{t.days}} días</small
+          >−{{t.percent}} % desde {{t.days}} noches</small
         >} } @if(fits('hour')){
         <p>Por hora</p>
         <small
@@ -304,7 +304,7 @@
       >}
     </div>
     <p>
-      @if(s.rentals.day){Alojamiento completo para un máximo de {{s.capacity}} {{s.capacity===1?'huésped':'huéspedes'}}. }
+      @if(s.rentals.day){<strong>Entrada a partir de las 17:00 y salida hasta las 12:00.</strong> Tarifa de fin de semana las noches de viernes, sábado, domingo y festivos. Alojamiento completo para un máximo de {{s.capacity}} {{s.capacity===1?'huésped':'huéspedes'}}. }
       @if(s.rentals.hour){Por horas, hasta {{s.hourCapacity}} {{s.hourCapacity===1?'huésped':'huéspedes'}}. }
       Precios totales para el grupo seleccionado.
     </p>
@@ -415,7 +415,7 @@
     <div class="row">
       <select [ngModel]="mode" (ngModelChange)="changeMode($event)">
         @if(s.rentals.day){
-        <option value="day">Por días · casa entera</option>
+        <option value="day">Por noches · casa entera</option>
         } @if(s.rentals.hour){
         <option value="hour">Por horas</option>
         }
@@ -427,8 +427,9 @@
       </select>
     </div>
     <p>
-      @switch(mode){ @case('day'){Elige el primer y último día completos. Para
-      un solo día, pulsa dos veces la misma fecha.} @default{De 09:00 a 21:00 todos los días.
+      @switch(mode){ @case('day'){Elige la fecha de entrada y después la de salida.
+      <strong>Entrada desde las 17:00 · Salida hasta las 12:00.</strong>
+      El viernes se aplica la tarifa de fin de semana. El día de salida no se cobra.} @default{De 09:00 a 21:00 todos los días.
       Estancias de 3 a 12 horas. Tarifa especial desde el viernes a las 16:00 y
       en festivos.}}
     </p>
@@ -442,13 +443,13 @@
     </div>
     <div class="grid">
       @for(l of 'LMXJVSD';track l){<small>{{l}}</small>} @for(d of days;track
-      $index){<button
-        [class.selected]="d && day && d>=day && d<=(end||day) && available(d)"
-        [class.booked]="occupied.has(d)&&!heldDays.has(d)&&!available(d)"
+      $index){ @let canSelect = available(d); <button
+        [class.selected]="d && day && d>=day && d<=(end||day)"
+        [class.booked]="occupied.has(d)&&!heldDays.has(d)&&!canSelect"
         [class.held]="heldDays.has(d)"
-        [class.available]="available(d)"
-        [attr.aria-label]="d?format(d)+(heldDays.has(d)?(available(d)?', prerreserva parcial':', prerreservado'):available(d)?', disponible':occupied.has(d)?', reservado':', no disponible'):null"
-        [disabled]="!available(d)"
+        [class.available]="canSelect"
+        [attr.aria-label]="d?format(d)+(heldDays.has(d)?(canSelect?', prerreserva parcial':', prerreservado'):canSelect?', disponible':occupied.has(d)?', reservado':', no disponible'):null"
+        [disabled]="!canSelect"
         (click)="choose(d)"
       >
         {{d.slice(-2)}}</button
@@ -459,7 +460,7 @@
       ><span class="hold-key">Prerreserva</span><span>Selección</span>
     </div>
     @if(mode==='day' && day&&!end){
-    <p>Desde {{format(day)}} · Elige el último día.</p>
+    <p>Entrada el {{format(day)}} desde las 17:00 · Elige la fecha de salida.</p>
     } @if(mode==='hour'){
     <div class="row">
       <label
@@ -480,12 +481,12 @@
       >
     </div>
     } @if(ready){
-    <p>{{format(day)}} @if(end){ – {{format(end)}}} @else if(mode==='hour'){ · {{hour}}:00 – {{hour+duration}}:00}</p>
+    <p>{{stayPeriod}}</p>
 
     @let result=cost; @for(line of result.lines;track $index){
     <small
       >{{line.name}} · {{line.special?'Fin de semana o festivo':'Entre semana'}}
-      · {{line.units}} {{mode==='hour'?'h':line.units===1?'día':'días'}} ×
+      · {{line.units}} {{mode==='hour'?'h':line.units===1?'noche':'noches'}} ×
       {{line.price}} € @if(line.percent){ · −{{line.percent}} %}</small
     >
     } @if(result.discount){
@@ -499,11 +500,10 @@
     <div class="summary">
       <strong>{{stayName}} · {{guests}} huéspedes</strong>
       <p>
-        {{format(day)}} {{end?' – '+format(end):' · '+hour+':00 –
-        '+(hour+duration)+':00'}}
+        {{stayPeriod}}
       </p>
       @for(line of cost.lines;track $index){<small
-        >{{line.name}} · {{line.units}} {{mode==='hour'?'h':'día(s)'}} ×
+        >{{line.name}} · {{line.units}} {{mode==='hour'?'h':line.units===1?'noche':'noches'}} ×
         {{line.price}} €</small
       >} @if(cost.discount){<small>Descuento −{{cost.discount}} €</small>}
       <p><strong>Total {{total}} €</strong></p>
@@ -593,8 +593,7 @@
       >
     </div>
     <p>
-      {{stayName}} · {{guests}} huéspedes<br />{{format(day)}} {{end?' –
-      '+format(end):' · '+hour+':00 – '+(hour+duration)+':00'}}
+      {{stayName}} · {{guests}} huéspedes<br />{{stayPeriod}}
     </p>
     <p>
       Al aprobar la prueba se bloquearán las fechas y se enviarán correos
@@ -642,7 +641,7 @@
     </p>
     <a href="#contacto" (click)="open('')">Ver contacto</a>}
     <p>
-      {{format(day)}} {{end?' – '+format(end):hour+':00 · '+duration+' h'}} ·
+      {{stayPeriod}} ·
       {{receipt.total}} €
     </p>
     <button class="primary" (click)="open('')">Volver a la casa</button>

@@ -1,4 +1,15 @@
 export type Mode = "day" | "hour";
+export const checkIn = 17;
+export const checkOut = 12;
+export function stayHours(nights: number) {
+  return nights * 24 + checkOut - checkIn;
+}
+export function staySlots(day: string, start: number, length: number) {
+  const first = Date.parse(day) + start * 3600000;
+  return Array.from({ length }, (_, i) =>
+    new Date(first + i * 3600000).toISOString().slice(0, 13),
+  );
+}
 export type Prices = { weekday: number[]; weekend: number[] };
 export type Rate = {
   name: string;
@@ -61,7 +72,7 @@ export function calculate(
     const special =
       dow === 6 ||
       dow === 0 ||
-      (hourly && dow === 5 && hour + i >= 16) ||
+      (dow === 5 && (!hourly || hour + i >= 16)) ||
       s.holidays.includes(d);
     const price = rate[mode][special ? "weekend" : "weekday"][index];
     const percent = hourly

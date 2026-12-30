@@ -394,7 +394,7 @@ export class AdminPage {
   }
 
   rentalTypes = [
-    { key: "day", label: "Alquiler de la casa entera", unit: "día" },
+    { key: "day", label: "Alquiler de la casa entera", unit: "noche" },
     { key: "hour", label: "Alquiler por horas", unit: "hora" },
   ] as const;
   counts(mode: Mode) {

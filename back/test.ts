@@ -57,7 +57,7 @@ test("aforo y precios independientes por modalidad", () => {
   const site = structuredClone(initial);
   site.capacity = 4;
   site.hourCapacity = 8;
-  const stay = {day:"2030-01-05", end:"2030-01-05", hour:16, duration:3, guests:5};
+  const stay = {day:"2030-01-05", end:"2030-01-06", hour:16, duration:3, guests:5};
   assert.ok(valid(site));
   assert.equal(quote(site, {...stay, mode:"day"}), undefined);
   assert.ok(quote(site, {...stay, mode:"hour"}));
@@ -73,14 +73,18 @@ test("fin de semana y franjas horarias", () => {
   const b = {
     day: "2030-01-04",
     mode: "day",
-    end: "2030-01-05",
+    end: "2030-01-06",
     hour: 16,
     duration: 1,
     guests: 2,
   };
   const q = quote(initial, b)!;
   assert.equal(q.total, 390);
-  assert.equal(q.slots.length, 48);
+  assert.equal(q.slots.length, 43);
+  assert.equal(q.slots[0], "2030-01-04T17");
+  assert.equal(q.slots.at(-1), "2030-01-06T11");
+  assert.ok(!q.slots.includes("2030-01-06T12"));
+  assert.ok(q.slots.includes("2030-01-05T14"));
   assert.ok(!quote(initial, { ...b, day: "2030-01-06" }));
   assert.ok(!quote(initial, { ...b, guests: 10 }));
   const h = { ...b, mode: "hour", day: "2030-01-05", duration: 3 };
@@ -104,20 +108,20 @@ test("tarifas por día, límites y cambio de año", () => {
   assert.ok(valid(site));
   const b = {
     day: "2032-06-14",
-    end: "2032-06-15",
+    end: "2032-06-16",
     mode: "day",
     hour: 0,
     duration: 1,
     guests: 2,
   };
   assert.equal(quote(site, b)?.total, 245);
-  assert.equal(quote(site, { ...b, day: b.end })?.total, 150);
+  assert.equal(quote(site, { ...b, day: "2032-06-15" })?.total, 150);
   assert.equal(
-    quote(site, { ...b, day: "2031-12-31", end: "2032-01-01" })?.total,
+    quote(site, { ...b, day: "2031-12-31", end: "2032-01-02" })?.total,
     190,
   );
   assert.equal(
-    quote(site, { ...b, day: "2032-02-29", end: "2032-02-29" })?.total,
+    quote(site, { ...b, day: "2032-02-29", end: "2032-03-01" })?.total,
     95,
   );
   assert.ok(!quote(site, { ...b, end: "2032-02-30" }));
@@ -161,7 +165,7 @@ test("precios por huéspedes, festivos y cambio de hora del viernes", () => {
   assert.ok(!quote(site, { ...b, mode: "week" }));
   assert.equal(
     quote(site, { ...b, mode: "day", end: "2030-01-06" })?.total,
-    462,
+    450,
   );
   const r = site.rates[0];
   r.day.weekend[1] = 100;
@@ -173,13 +177,15 @@ test("precios por huéspedes, festivos y cambio de hora del viernes", () => {
   ];
   const three = { ...b, guests: 3 };
   assert.equal(quote(site, three)?.total, 80);
+  assert.equal(quote(site, {...three, mode:"day", end:"2030-01-05"})?.total, 100);
+  assert.equal(quote(site, {...three, mode:"day", day:"2030-01-03", end:"2030-01-04"})?.total, 60);
   assert.equal(
     quote(site, { ...three, mode: "day", end: "2030-01-06" })?.total,
-    234,
+    200,
   );
   assert.equal(
     quote(site, { ...three, mode: "day", end: "2030-01-07" })?.total,
-    288,
+    270,
   );
   assert.ok(!quote(site, { ...b, guests: 1 }));
   site.rentals.hour = false;
@@ -195,7 +201,7 @@ test("descuentos al cambiar de temporada", () => {
   assert.equal(
     quote(s, {
       day: "2030-05-31",
-      end: "2030-06-01",
+      end: "2030-06-02",
       mode: "day",
       guests: 2,
       hour: 0,
